@@ -44,7 +44,7 @@ const getAllUsers = async (req, res) => {
     // Never return passwordHash or recoveryCodeHash.
     const [users, totalUsers] = await Promise.all([
       User.find({ role: "user" })
-        .select("email createdAt")
+        .select("name email createdAt")
         .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
@@ -82,6 +82,7 @@ const getAllUsers = async (req, res) => {
 
     const data = users.map((user) => ({
       id: user._id.toString(),
+      name: user.name || null,
       email: user.email,
       createdAt: user.createdAt,
       passwordCount: countMap.get(user._id.toString()) ?? 0,

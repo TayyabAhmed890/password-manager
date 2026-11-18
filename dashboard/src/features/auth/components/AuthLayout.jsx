@@ -9,18 +9,16 @@ const AuthLayout = ({ children }) => (
       <div className="absolute -bottom-48 -left-32 size-120 rounded-full border border-white/10" aria-hidden="true" />
 
       <Link to="/login" className="relative inline-flex w-fit items-center gap-2.5" aria-label="Keynest Admin home">
-        <span className="flex size-10 items-center justify-center rounded-xl border border-white/20 bg-white/10">
-          <KeyRound size={19} strokeWidth={1.8} aria-hidden="true" />
-        </span>
+        <img src="/keynest white.png" alt="" className="size-11 object-contain" />
         <span>
-          <span className="block text-lg font-semibold tracking-tight">Keynest</span>
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Admin console</span>
+          <span className="block text-lg font-space font-semibold tracking-tight">Keynest</span>
+          <span className="block text-[12px] font-jakarta font-semibold text-neutral-400">Admin console</span>
         </span>
       </Link>
 
-      <div className="relative my-16 max-w-xl">
+      <div className="relative my-16 max-w-xl font-space">
         <p className="text-sm font-medium text-neutral-300">Administrator access</p>
-        <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-[-0.04em] xl:text-5xl">
+        <h1 className="mt-5 text-4xl font-bold leading-tight tracking-[-0.04em] xl:text-5xl">
           Manage your platform with confidence.
         </h1>
         <p className="mt-5 max-w-md text-base leading-7 text-neutral-300">
@@ -50,11 +48,11 @@ const AuthLayout = ({ children }) => (
 
     <section className="flex min-h-screen flex-col px-5 py-5 sm:px-8 sm:py-8">
       <header className="flex items-center justify-between lg:justify-end">
-        <Link to="/login" className="inline-flex items-center gap-2 text-sm font-semibold text-neutral-950 lg:hidden">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-950 text-white">
-            <KeyRound size={17} aria-hidden="true" />
+        <Link to="/login" className=" font-space inline-flex items-center gap-1 text-sm font-semibold text-neutral-950 lg:hidden">
+          <span className="flex size-10 items-center justify-center rounded-xl">
+            <img src="/keynest.png" alt="" className="size-13 object-contain" />
           </span>
-          Keynest Admin
+          <span className='font-bold'>Keynest<br />Admin</span> 
         </Link>
       
       </header>

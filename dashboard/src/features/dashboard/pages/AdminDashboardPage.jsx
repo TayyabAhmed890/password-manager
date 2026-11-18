@@ -98,7 +98,7 @@ const AdminDashboardPage = () => {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 font-space">
       <header className="flex flex-col gap-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-8">
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700">
@@ -199,11 +199,12 @@ const AdminDashboardPage = () => {
                   <span
                     aria-hidden="true"
                     className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-semibold uppercase text-slate-600"
-                  >
+                    >
                     {getInitials(user.email)}
                   </span>
                   <span className="min-w-0">
-                    <span className="block break-all text-sm font-medium text-slate-800">{user.email}</span>
+                    <span className="block text-sm font-medium text-slate-950">{user.name || '—'}</span>                
+                   
                     <span className="mt-0.5 block text-xs text-slate-500">User account</span>
                   </span>
                 </span>

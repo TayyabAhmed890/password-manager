@@ -113,7 +113,7 @@ const UsersPage = () => {
   }
 
   return (
-    <div>
+    <div className="font-space">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Users</h1>

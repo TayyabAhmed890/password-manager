@@ -145,7 +145,7 @@ const AdminLayoutContent = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex">
+    <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex font-space">
       {isMenuOpen && (
         <button
           type="button"
@@ -353,24 +353,28 @@ const AdminLayoutContent = () => {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              aria-label={isMenuOpen ? 'Close navigation' : 'Open navigation'}
-              aria-expanded={isMenuOpen}
-              onClick={() => setIsMenuOpen((open) => !open)}
-              className="flex size-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 lg:hidden"
-            >
-              {isMenuOpen ? <X size={19} /> : <Menu size={19} />}
-            </button>
-            <Link to="/" className="flex items-center gap-3" aria-label="Keynest Admin overview">
+            <Link to="/" className="flex items-center gap-1" aria-label="Keynest Admin overview">
               
+                <img src="/keynest.png" alt="" className="size-11 object-contain" />
               <span className="leading-tight">
                 <span className="block text-lg font-bold tracking-tight text-slate-950">Keynest</span>
                 <span className="mt-0.5 block text-[11px] font-semibold">Admin Panel</span>
               </span>
             </Link>
           </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={isMenuOpen ? 'Close navigation' : 'Open navigation'}
+              aria-expanded={isMenuOpen}
+              onClick={() => setIsMenuOpen((open) => !open)}
+              className="flex size-10 items-center justify-center rounded-lg text-slate-700 lg:hidden"
+            >
+              {isMenuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+            
           <div className="relative shrink-0" ref={profileMenuRef}>
+            
             <button
               type="button"
               onClick={() => setIsProfileOpen((open) => !open)}
@@ -419,6 +423,7 @@ const AdminLayoutContent = () => {
                 </button>
               </div>
             )}
+          </div>
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-7 sm:py-9">

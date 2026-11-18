@@ -74,7 +74,7 @@ const AdminForgotPasswordPage = () => {
   if (newRecoveryCode) {
     return (
       <AuthLayout>
-        <section aria-labelledby="recovery-code-title">
+        <section aria-labelledby="recovery-code-title font-space">
           <div className="flex size-12 items-center justify-center rounded-2xl bg-neutral-950 text-white">
             <KeyRound size={21} aria-hidden="true" />
           </div>
@@ -121,10 +121,10 @@ const AdminForgotPasswordPage = () => {
   // ── Reset form ───────────────────────────────────────────────
   return (
     <AuthLayout>
-      <div>
+      <div className="font-space">
         
         <p className="text-sm font-medium text-neutral-500">Account recovery</p>
-        <h2 className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-neutral-950 sm:text-4xl">
+        <h2 className="mt-2 text-3xl font-bold tracking-[-0.04em] text-neutral-950 sm:text-4xl">
           Reset your password
         </h2>
         <p className="mt-3 text-sm leading-6 text-neutral-600">
@@ -263,7 +263,7 @@ const AdminForgotPasswordPage = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:border-neutral-700 hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 disabled:cursor-not-allowed disabled:opacity-60"
+          className="font-space inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:border-neutral-700 hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting && <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />}
           {isSubmitting ? 'Resetting password…' : 'Reset password'}

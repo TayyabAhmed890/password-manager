@@ -106,7 +106,7 @@ const AdminChangePasswordPage = () => {
   // ── Success state: naya recovery code ─────────────────────────
   if (newRecoveryCode) {
     return (
-      <section className="mx-auto w-full max-w-xl">
+      <section className="mx-auto w-full max-w-xl font-space">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Change password</h1>
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -153,7 +153,7 @@ const AdminChangePasswordPage = () => {
 
   // ── Password change form ───────────────────────────────────────
   return (
-    <section className="mx-auto w-full max-w-xl">
+    <section className="mx-auto w-full max-w-xl font-space">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Change password</h1>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Verify your current password before setting a new one.
