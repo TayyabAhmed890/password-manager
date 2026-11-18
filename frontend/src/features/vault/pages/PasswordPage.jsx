@@ -506,7 +506,7 @@ const PasswordPage = () => {
                       <LockKeyhole size={10} />
                     </span>
                   </span>
-                  <div className="col-start-2 row-start-1 min-w-0">
+                  <div className="col-start-2 row-start-1 min-w-0 sm:self-center">
                     <div className="flex items-center gap-2">
                       <h3
                         title={entry.website}
