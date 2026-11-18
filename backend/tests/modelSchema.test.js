@@ -65,6 +65,8 @@ async function runTests() {
   assert.strictEqual(Password.schema.path("email").options.required, undefined);
   assert.deepStrictEqual(Password.schema.path("passwordStrength").options.enum, ["weak", "strong"]);
   assert.strictEqual(Password.schema.path("passwordStrengthVersion").options.type, Number);
+  assert.strictEqual(Password.schema.path("passwordLength").options.type, Number);
+  assert.strictEqual(Password.schema.path("passwordLength").options.min, 0);
   console.log("✔ Test 4 Passed: Vault key schema stores one wrapped key per user and vault items are versioned.");
   passedCount++;
 

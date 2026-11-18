@@ -45,8 +45,8 @@ const createContext = (search) => {
 async function runTests() {
   let requestedUserId;
   let metadataEntries = [
-    { _id: "1", website: "Example.com", email: "Alice@example.com", passwordStrength: "weak", passwordStrengthVersion: 2 },
-    { _id: "2", website: "other.test", email: "bob@example.com", passwordStrength: "strong", passwordStrengthVersion: 2 },
+    { _id: "1", website: "Example.com", email: "Alice@example.com", passwordStrength: "weak", passwordStrengthVersion: 2, passwordLength: 12 },
+    { _id: "2", website: "other.test", email: "bob@example.com", passwordStrength: "strong", passwordStrengthVersion: 2, passwordLength: 8 },
   ];
   let encryptedEntries = [];
   let migratedStrengths = [];
@@ -87,11 +87,12 @@ async function runTests() {
   assert.equal(matchingContext.getBody().data[0].id, "1");
   assert.equal(matchingContext.getBody().data[0].email, "Alice@example.com");
   assert.equal(matchingContext.getBody().data[0].passwordStrength, "weak");
+  assert.equal(matchingContext.getBody().data[0].passwordLength, 12);
   assert.equal(matchingContext.getBody().data[0].encryptedPassword, undefined);
   assert.equal(matchingContext.getBody().data[0].password, undefined);
   assert.deepEqual(matchingContext.getBody().vault, { currentCount: 2, maxEntries: 10 });
 
-  const legacyPassword = "Password";
+  const legacyPassword = "Pass😀";
   const encryptedLegacy = encrypt(legacyPassword, dek);
   metadataEntries = [
     {
@@ -114,8 +115,10 @@ async function runTests() {
   await getPasswords(legacyContext.req, legacyContext.res);
   assert.equal(legacyContext.getStatus(), 200);
   assert.equal(legacyContext.getBody().data[0].passwordStrength, "weak");
+  assert.equal(legacyContext.getBody().data[0].passwordLength, Array.from(legacyPassword).length);
   assert.equal(legacyContext.getBody().data[0].passwordStrengthVersion, undefined);
   assert.equal(metadataEntries[0].passwordStrengthVersion, 2);
+  assert.equal(metadataEntries[0].passwordLength, Array.from(legacyPassword).length);
   assert.deepEqual(migratedStrengths, ["weak"]);
   assert.equal(legacyContext.getBody().data[0].encryptedPassword, undefined);
   assert.equal(legacyContext.getBody().data[0].password, undefined);

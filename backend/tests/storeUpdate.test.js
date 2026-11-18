@@ -59,6 +59,7 @@ async function runTests() {
     email: "usera@example.com",
     passwordStrength: "strong",
     passwordStrengthVersion: 2,
+    passwordLength: Array.from(originalPass).length,
     encryptedPassword: initialEnc.encrypted,
     iv: initialEnc.iv,
     authTag: initialEnc.authTag,
@@ -233,6 +234,8 @@ async function runTests() {
     assert.notStrictEqual(mockRecord.authTag, initialEnc.authTag, "authTag must be freshly generated");
     assert.strictEqual(mockRecord.passwordStrength, "strong");
     assert.strictEqual(mockRecord.passwordStrengthVersion, 2);
+    assert.strictEqual(mockRecord.passwordLength, Array.from(newPlaintextPass).length);
+    assert.strictEqual(ctx.getJson()?.data.passwordLength, Array.from(newPlaintextPass).length);
 
     // Decrypt the newly stored record and verify exact match
     const decrypted = decrypt(

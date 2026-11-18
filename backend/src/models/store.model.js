@@ -28,6 +28,10 @@ const passwordSchema = new mongoose.Schema(
     passwordStrengthVersion: {
       type: Number,
     },
+    passwordLength: {
+      type: Number,
+      min: 0,
+    },
 
     encryptedPassword: {
       type: String,

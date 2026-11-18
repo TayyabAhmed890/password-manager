@@ -506,11 +506,11 @@ const PasswordPage = () => {
                       <LockKeyhole size={10} />
                     </span>
                   </span>
-                  <div className="col-start-2 row-start-1 min-w-0 sm:self-center">
+                  <div className="col-start-2 row-start-1 min-w-0 self-center">
                     <div className="flex items-center gap-2">
                       <h3
                         title={entry.website}
-                        className="line-clamp-2 min-w-0 flex-1 wrap-break-word font-space text-sm font-semibold leading-5 text-neutral-950 sm:text-base"
+                        className="line-clamp-2 min-w-0 flex-1 wrap-break-word font-space text-md font-semibold leading-5 text-neutral-950 sm:text-base"
                       >
                         {entry.website}
                       </h3>
@@ -549,7 +549,7 @@ const PasswordPage = () => {
                     >
                       {visiblePasswords[entry.id]
                         ? revealedPasswords[entry.id]
-                        : '••••••••••••'}
+                        : '•'.repeat(Number.isInteger(entry.passwordLength) ? entry.passwordLength : 0)}
                     </p>
                     {entry.passwordStrength === 'weak' && (
                       <PasswordStrengthWarning

@@ -32,15 +32,17 @@ const isVaultPasswordTooLong = (password) =>
   password.length > MAX_VAULT_PASSWORD_LENGTH ||
   Buffer.byteLength(password, "utf8") > MAX_VAULT_PASSWORD_BYTES;
 
-const ensurePasswordStrength = async (userId, entries) => {
-  const entriesNeedingStrength = entries.filter(
+const ensurePasswordMetadata = async (userId, entries) => {
+  const entriesNeedingMetadata = entries.filter(
     (entry) =>
       entry.passwordStrengthVersion !== PASSWORD_STRENGTH_VERSION ||
-      (entry.passwordStrength !== "weak" && entry.passwordStrength !== "strong")
+      (entry.passwordStrength !== "weak" && entry.passwordStrength !== "strong") ||
+      !Number.isInteger(entry.passwordLength) ||
+      entry.passwordLength < 1
   );
-  if (!entriesNeedingStrength.length) return entries;
+  if (!entriesNeedingMetadata.length) return entries;
 
-  const ids = entriesNeedingStrength.map((entry) => entry.id);
+  const ids = entriesNeedingMetadata.map((entry) => entry.id);
   const encryptedEntries = await Password.find({
     userId,
     _id: { $in: ids },
@@ -53,7 +55,7 @@ const ensurePasswordStrength = async (userId, entries) => {
   const dek = await getUserVaultKey(userId);
 
   try {
-    for (const entry of entriesNeedingStrength) {
+    for (const entry of entriesNeedingMetadata) {
       const encryptedEntry = encryptedEntriesById.get(entry.id);
       if (!encryptedEntry) continue;
       if (encryptedEntry.encryptionVersion !== 1) {
@@ -67,49 +69,65 @@ const ensurePasswordStrength = async (userId, entries) => {
         dek
       );
       entry.passwordStrength = getPasswordStrength(password);
+      entry.passwordLength = Array.from(password).length;
     }
   } finally {
     dek.fill(0);
   }
 
-  const strengthUpdates = entriesNeedingStrength
-    .filter((entry) => entry.passwordStrength === "weak" || entry.passwordStrength === "strong")
+  const metadataUpdates = entriesNeedingMetadata
+    .filter((entry) =>
+      (entry.passwordStrength === "weak" || entry.passwordStrength === "strong") &&
+      Number.isInteger(entry.passwordLength) &&
+      entry.passwordLength > 0
+    )
     .map((entry) => ({
       updateOne: {
         filter: {
           _id: entry.id,
           userId,
-          passwordStrengthVersion: { $ne: PASSWORD_STRENGTH_VERSION },
+          $or: [
+            { passwordStrengthVersion: { $ne: PASSWORD_STRENGTH_VERSION } },
+            { passwordLength: { $exists: false } },
+            { passwordLength: { $lt: 1 } },
+            { passwordStrength: { $nin: ["weak", "strong"] } },
+          ],
         },
         update: {
           $set: {
             passwordStrength: entry.passwordStrength,
             passwordStrengthVersion: PASSWORD_STRENGTH_VERSION,
+            passwordLength: entry.passwordLength,
           },
         },
       },
     }));
 
-  if (strengthUpdates.length) {
-    await Password.bulkWrite(strengthUpdates);
+  if (metadataUpdates.length) {
+    await Password.bulkWrite(metadataUpdates);
     const updatedEntries = await Password.find({
       userId,
       _id: { $in: ids },
     })
-      .select("_id passwordStrength passwordStrengthVersion")
+      .select("_id passwordStrength passwordStrengthVersion passwordLength")
       .lean();
     const updatedEntriesById = new Map(
       updatedEntries.map((entry) => [String(entry._id), entry])
     );
 
-    for (const entry of entriesNeedingStrength) {
+    for (const entry of entriesNeedingMetadata) {
       const updatedEntry = updatedEntriesById.get(entry.id);
-      if (updatedEntry?.passwordStrengthVersion === PASSWORD_STRENGTH_VERSION) {
+      if (
+        updatedEntry?.passwordStrengthVersion === PASSWORD_STRENGTH_VERSION &&
+        Number.isInteger(updatedEntry.passwordLength)
+      ) {
         entry.passwordStrength = updatedEntry.passwordStrength;
         entry.passwordStrengthVersion = updatedEntry.passwordStrengthVersion;
+        entry.passwordLength = updatedEntry.passwordLength;
       } else {
         entry.passwordStrength = undefined;
         entry.passwordStrengthVersion = undefined;
+        entry.passwordLength = undefined;
       }
     }
   }
@@ -172,14 +190,18 @@ const getPasswords = async (req, res) => {
       passwords = await Password.find({
         userId,
       })
-        .select("website email createdAt passwordStrength passwordStrengthVersion")
+        .select("website email createdAt passwordStrength passwordStrengthVersion passwordLength")
         .sort({
           createdAt: -1,
         })
         .lean();
 
-      const requiresStrengthMigration = passwords.some(
-        (entry) => entry.passwordStrengthVersion !== PASSWORD_STRENGTH_VERSION
+      const requiresMetadataMigration = passwords.some(
+        (entry) =>
+          entry.passwordStrengthVersion !== PASSWORD_STRENGTH_VERSION ||
+          (entry.passwordStrength !== "weak" && entry.passwordStrength !== "strong") ||
+          !Number.isInteger(entry.passwordLength) ||
+          entry.passwordLength < 1
       );
       passwords = passwords.map((entry) => ({
         id: String(entry._id),
@@ -188,10 +210,13 @@ const getPasswords = async (req, res) => {
         createdAt: entry.createdAt,
         passwordStrength: entry.passwordStrength,
         passwordStrengthVersion: entry.passwordStrengthVersion,
+        passwordLength: entry.passwordLength,
       }));
-      passwords = await ensurePasswordStrength(userId, passwords);
-      const hasStrengthForEveryEntry = passwords.every((entry) =>
-        entry.passwordStrength === "weak" || entry.passwordStrength === "strong"
+      passwords = await ensurePasswordMetadata(userId, passwords);
+      const hasMetadataForEveryEntry = passwords.every((entry) =>
+        (entry.passwordStrength === "weak" || entry.passwordStrength === "strong") &&
+        Number.isInteger(entry.passwordLength) &&
+        entry.passwordLength > 0
       );
       passwords = passwords.map(({
         id,
@@ -199,8 +224,9 @@ const getPasswords = async (req, res) => {
         email,
         createdAt,
         passwordStrength,
-      }) => ({ id, website, email, createdAt, passwordStrength }));
-      if (hasStrengthForEveryEntry && !requiresStrengthMigration) {
+        passwordLength,
+      }) => ({ id, website, email, createdAt, passwordStrength, passwordLength }));
+      if (hasMetadataForEveryEntry && !requiresMetadataMigration) {
         await cacheVaultList(userId, passwords);
       }
     }
@@ -396,6 +422,7 @@ const createPassword = async (req, res) => {
             encryptionVersion: 1,
             passwordStrength: getPasswordStrength(password),
             passwordStrengthVersion: PASSWORD_STRENGTH_VERSION,
+            passwordLength: Array.from(password).length,
           }],
           { session }
         );
@@ -431,6 +458,7 @@ const createPassword = async (req, res) => {
         email: savedPassword.email ?? null,
         createdAt: savedPassword.createdAt,
         passwordStrength: savedPassword.passwordStrength,
+        passwordLength: savedPassword.passwordLength,
       },
     });
 
@@ -768,6 +796,7 @@ const updatePassword = async (req, res) => {
         savedPassword.encryptionVersion = 1;
         savedPassword.passwordStrength = getPasswordStrength(password);
         savedPassword.passwordStrengthVersion = PASSWORD_STRENGTH_VERSION;
+        savedPassword.passwordLength = Array.from(password).length;
       } finally {
         dek.fill(0);
       }
@@ -791,6 +820,7 @@ const updatePassword = async (req, res) => {
         website: savedPassword.website,
         email: savedPassword.email ?? null,
         passwordStrength: savedPassword.passwordStrength,
+        passwordLength: savedPassword.passwordLength,
         createdAt: savedPassword.createdAt,
         updatedAt: savedPassword.updatedAt,
       },
