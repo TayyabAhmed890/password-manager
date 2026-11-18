@@ -1,6 +1,6 @@
 # Keynest — Backend API Architecture & Documentation
 
-Enterprise-grade, secure REST API for **Keynest Password Manager** built with Node.js, Express, MongoDB (Mongoose), and Redis (Upstash). Engineered with zero-knowledge encryption principles, strict session validation, and serverless compatibility for both local daemon runs and Vercel edge functions.
+REST API for **Keynest Password Manager** built with Node.js, Express, MongoDB (Mongoose), and Redis (Upstash). The API handles account sessions and performs server-side vault password encryption. This is encryption at rest, not zero-knowledge or end-to-end encryption: the backend can access plaintext passwords while saving or revealing them.
 
 ---
 
@@ -30,38 +30,41 @@ backend/
 │   │   ├── admin.middleware.js          # Role-based access control (role === 'admin')
 │   │   ├── rateLimit.middleware.js      # General login brute-force prevention
 │   │   ├── adminLoginRateLimit.middleware.js # Isolated Redis-backed rate limiting for admin login
-│   │   └── csrf.middleware.js           # Custom CSRF cookie verification
+│   │   └── csrf.middleware.js           # Origin / Referer and Fetch Metadata checks for CSRF defense
 │   ├── models/
 │   │   ├── user.model.js     # User accounts (email, bcrypt hash, tokenVersion, recoveryCodeHash)
-│   │   ├── store.model.js    # Vault credentials (website, iv, encrypted username & password)
+│   │   ├── store.model.js    # Vault records (readable website/email metadata, encrypted password and metadata)
 │   │   └── vaultKey.model.js # Encrypted user encryption keys
 │   └── utils/
-│       ├── encryption.js     # AES-256-GCM / CBC symmetric encryption/decryption routines
-│       ├── recoveryCode.js   # Cryptographically secure 16-character atomic recovery codes
+│       ├── encryption.js     # AES-256-GCM symmetric encryption/decryption routines
+│       ├── recoveryCode.js   # Cryptographically secure one-time recovery-code generation
 │       ├── authCookie.js     # Secure, httpOnly, sameSite cookie configuration
 │       ├── token.js          # JWT creation, signing, audience validation, and verification
-│       ├── vaultCache.js     # In-memory / Redis vault caching mechanisms
+│       ├── vaultCache.js     # Optional Redis cache for vault metadata and encrypted entries
 │       ├── vaultEntryLimit.js# Atomic counter enforcement (max 10 entries per user)
 │       └── inputValidation.js# Strict input sanitation, email syntax, and password byte limitations
-└── tests/                   # 22 comprehensive test suites (40+ automated security & unit tests)
+└── tests/                   # Automated unit and integration test scripts
 ```
 
 ---
 
-## 🔒 Security & Cryptographic Features
+## 🔒 Security & Cryptographic Behavior
 
-### 1. Zero Data Leakage Password Hashing
+### 1. Account Password Hashing
 * **Bcrypt 72-Byte Truncation Guard:** Bcrypt naturally ignores any bytes past byte 72. We enforce `Buffer.byteLength(password, 'utf8') <= 72` at the controller and validation level to prevent silent truncation attacks.
-* **Salt Rounds:** Hashed with high-workfactor bcrypt salt.
+* The Keynest account password is bcrypt-hashed because the application does not need to recover it.
 
-### 2. Atomic One-Time Recovery Code Rotation
+### 2. Vault Password Encryption
+* The frontend sends a saved website password to the backend over the API. In production, serve the app and API over HTTPS.
+* The backend unwraps that user's data-encryption key using the server-side `VAULT_KEY`, then encrypts the password with AES-256-GCM before storing it in MongoDB.
+* The database stores the encrypted password, IV, authentication tag, encryption version, and password length. Website and optional email are readable metadata.
+* When the user requests reveal, the backend decrypts only that record and returns its plaintext password. Therefore, the backend and anyone who compromises its runtime or master key may be able to access vault passwords.
+* This design protects against some database-only exposure when `VAULT_KEY` remains separate and secure. It is not end-to-end or zero-knowledge encryption.
+
+### 3. Atomic One-Time Recovery Code Rotation
 * When an account is registered or reset, a formatted one-time recovery code (e.g. `XXXX-XXXX-XXXX-XXXX`) is issued.
 * **Zero plaintext storage:** Only the bcrypt hash of the recovery code is stored in the database.
 * **Atomic Rotation:** When a password reset occurs via `POST /api/auth/forgot-password`, `User.findOneAndUpdate` atomically invalidates the old code hash and installs a new hash while incrementing `tokenVersion`, invalidating all active sessions.
-
-### 3. AES-256 Vault Encryption
-* User passwords and sensitive usernames are encrypted prior to database insertion.
-* Cryptographic IV (Initialization Vector) is uniquely generated per entry. Raw plaintext credentials are never written to MongoDB.
 
 ### 4. Per-User Vault Entry Limits
 * Free tier limits users to 10 stored credentials.
@@ -113,8 +116,9 @@ On Vercel, requests are executed on-demand through serverless lambdas:
 ### Store / Vault Endpoints (`/api/store`)
 | Method | Route | Description | Auth Required |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/store` | Retrieve all decrypted credentials for the active user | Yes |
-| `POST` | `/api/store` | Encrypt and store a new credential (website, username, password) | Yes |
+| `GET` | `/api/store` | Retrieve the active user's vault metadata; password plaintext is not included | Yes |
+| `POST` | `/api/store/create` | Encrypt and store a new website password and its metadata | Yes |
+| `GET` | `/api/store/:id/password` | Decrypt and return one requested password | Yes |
 | `PATCH` | `/api/store/:id` | Update an existing credential in place | Yes |
 | `DELETE` | `/api/store/:id` | Delete a stored credential by ID (IDOR protected) | Yes |
 

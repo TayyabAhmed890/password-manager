@@ -43,6 +43,42 @@ body {
   }
 }
 
+.typewriter-cursor-blink {
+  animation: typewriter-cursor-blink 900ms step-end 400ms infinite;
+}
+
+@keyframes vault-add-label-enter {
+  from {
+    opacity: 0.65;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vault-add-label {
+  animation: vault-add-label-enter 240ms ease-out;
+}
+
+@keyframes typewriter-cursor-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-add-label {
+    animation: none;
+  }
+
+  .typewriter-cursor-blink {
+    animation: none;
+  }
+}
+
 .vault-password-reveal {
   animation: vault-password-reveal 180ms ease-out;
 }

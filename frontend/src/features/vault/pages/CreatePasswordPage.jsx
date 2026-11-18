@@ -26,7 +26,52 @@ const CreatePasswordPage = () => {
   const [vaultCount, setVaultCount] = useState(null)
   const [maxEntries, setMaxEntries] = useState(10)
   const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
+  const [typedHeadingWord, setTypedHeadingWord] = useState('secret')
+  const [isHeadingWordPaused, setIsHeadingWordPaused] = useState(true)
   const passwordStrength = password ? getPasswordStrength(password) : null
+
+  useEffect(() => {
+    const words = ['secret', 'password']
+    let wordIndex = 0
+    let characterIndex = words[0].length
+    let isDeleting = true
+    let timeout
+
+    const animateWord = () => {
+      if (isDeleting) {
+        setIsHeadingWordPaused(false)
+        characterIndex -= 1
+        setTypedHeadingWord(words[wordIndex].slice(0, characterIndex))
+
+        if (characterIndex === 0) {
+          isDeleting = false
+          wordIndex = (wordIndex + 1) % words.length
+        }
+
+        timeout = window.setTimeout(animateWord, 70)
+        return
+      }
+
+      const nextWord = words[wordIndex]
+      characterIndex += 1
+      setTypedHeadingWord(nextWord.slice(0, characterIndex))
+
+      if (characterIndex === nextWord.length) {
+        setIsHeadingWordPaused(true)
+        isDeleting = true
+        timeout = window.setTimeout(animateWord, 2500)
+        return
+      }
+
+      timeout = window.setTimeout(animateWord, 120)
+    }
+
+    timeout = window.setTimeout(animateWord, 3500)
+
+    return () => {
+      window.clearTimeout(timeout)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -59,9 +104,9 @@ const CreatePasswordPage = () => {
 
     const errors = {}
     if (!website.trim()) {
-      errors.website = 'Enter a website or service name.'
+      errors.website = 'Enter a name for this entry.'
     } else if (website.trim().length > 255) {
-      errors.website = 'The website or service name is too long.'
+      errors.website = 'That name is too long.'
     }
 
     if (isEmailEnabled && email.trim() && (!isValidEmail(email.trim()) || email.trim().length > 254)) {
@@ -145,11 +190,20 @@ const CreatePasswordPage = () => {
       </Link>
 
       <div className="mt-5">
-        
-        <h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] font-space text-neutral-950 sm:text-4xl">
-          Create Password
+        <h1
+          aria-label="Add a password or secret"
+          className="mt-1 text-3xl font-semibold tracking-[-0.04em] font-space text-neutral-950 sm:text-4xl"
+        >
+          Add a{' '}
+          <span aria-hidden="true">
+            {typedHeadingWord}
+            <span
+              className={`ml-px inline-block h-[0.8em] border-r-2 border-current align-[-0.06em] ${
+                isHeadingWordPaused ? 'typewriter-cursor-blink' : ''
+              }`}
+            />
+          </span>
         </h1>
-        
       </div>
 
       <form
@@ -193,7 +247,7 @@ const CreatePasswordPage = () => {
               type="text"
               autoComplete="url"
               required
-              placeholder="example.com"
+              placeholder="e.g. GitHub or Wi-Fi password"
               value={website}
               onChange={(event) => {
                 setWebsite(event.target.value)
@@ -278,7 +332,7 @@ const CreatePasswordPage = () => {
             setErrorMessage('')
             setShowWeakPasswordWarning(false)
           }}
-          placeholder="Enter the password to save"
+          placeholder="Enter a password or secret value"
           autoComplete="new-password"
           maxLength={4096}
           error={fieldErrors.password}
@@ -286,7 +340,7 @@ const CreatePasswordPage = () => {
         <PasswordStrengthMeter password={password} />
 
         <p className="font-sans rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs leading-5 text-neutral-600">
-          Your saved password is encrypted before it is stored and is only revealed when you ask to view it.
+          Your saved password is encrypted before it is stored. 
         </p>
 
         {errorMessage && (

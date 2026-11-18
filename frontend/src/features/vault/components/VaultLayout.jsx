@@ -23,8 +23,8 @@ import AccountSettingsDialog from './AccountSettingsDialog'
 import { useVaultToast } from './useVaultToast.js'
 
 const navItems = [
-  { to: '/passwords', label: 'All passwords', icon: List, end: true },
-  { to: '/passwords/create', label: 'Add password', icon: CirclePlus },
+  { to: '/passwords', label: 'Vault', icon: List, end: true },
+  { to: '/passwords/create', label: 'Add', icon: CirclePlus },
 ]
 
 const VaultLayout = () => {

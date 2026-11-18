@@ -86,9 +86,9 @@ export const featuresContent = {
   items: [
     {
       icon: Plus,
-      title: 'Save your account details',
+      title: 'Save logins and other secrets',
       description:
-        'Add a name, email or username, and password as one easy-to-find entry.',
+        'Save a website login or another secret value under a name, with an optional email or username.',
     },
     {
       icon: Eye,

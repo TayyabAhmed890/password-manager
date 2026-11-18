@@ -1,6 +1,6 @@
 # Keynest — Frontend Web Application Documentation
 
-Modern, responsive client web application for **Keynest Password Manager** built with React 19, Vite, Tailwind CSS v4, Lucide React, and React Router DOM v7. Designed with a clean, high-contrast monochrome aesthetic, fluid animations, robust error states, and zero-compromise credential security.
+Modern, responsive client web application for **Keynest Password Manager** built with React 19, Vite, Tailwind CSS v4, Lucide React, and React Router DOM v7. It provides account access and vault management. Users can save website logins or other secret values as named entries, with an optional email and a password/secret value. These values are sent to the backend, where they are encrypted before database storage; this client does not perform end-to-end or zero-knowledge vault encryption.
 
 ---
 
@@ -79,6 +79,15 @@ frontend/
    * Collapses smoothly into an icon-only dock with interactive tooltips, including action buttons for **Delete Profile** and **Log Out**.
 4. **Guarded Confirmations:**
    * Destructive and session-ending actions (such as logging out or deleting credentials/account) require modal confirmation to prevent accidental clicks.
+
+## 🔐 Vault Data Flow and Security
+
+* A saved website password or other secret value exists in browser form state while the user enters it, then is sent to the backend in a JSON API request. Production deployments must use HTTPS.
+* The backend—not this frontend—encrypts the password with AES-256-GCM before storing it in MongoDB.
+* The vault list receives metadata and password length, not password plaintext. The frontend displays one mask character per stored password code point. A reveal action requests that one password from the backend.
+* Website name, optional sign-in email, password-strength status, and password length are readable metadata; the vault password ciphertext is stored separately.
+* The backend can decrypt vault passwords during save/reveal flows, so the current architecture is server-mediated and is not zero-knowledge or end-to-end encrypted.
+* The HttpOnly session cookie cannot be directly read by ordinary page scripts, but this alone does not make the application immune to XSS.
 
 ---
 

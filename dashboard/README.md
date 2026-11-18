@@ -1,12 +1,12 @@
 # Keynest Admin Console — Documentation
 
-Secure administrative dashboard for **Keynest Password Manager**. Built with React 19, Vite, Tailwind CSS v4, Lucide React, and React Router DOM v7. Provides privileged administrators with real-time platform metrics, paginated user management, cascaded account deletion, and administrative credentials management.
+Administrative dashboard for **Keynest Password Manager**. Built with React 19, Vite, Tailwind CSS v4, Lucide React, and React Router DOM v7. Provides role-restricted account metrics, paginated user management, account deletion, and administrative account settings.
 
 ---
 
 ## 🏗️ Architecture & Organization
 
-The dashboard is structured into targeted feature modules with strict isolation from end-user vault storage:
+The dashboard is structured into feature modules. It uses separate admin API routes and does not provide vault CRUD screens:
 
 ```
 dashboard/
@@ -48,9 +48,9 @@ dashboard/
 
 ## 🛡️ Administrative Security & Features
 
-### 1. Zero Vault Access
-* The admin API and console **never** receive user passwords, encryption IVs, or vault secrets.
-* Admins are restricted solely to auditing account presence, registration dates, and total credential count metrics.
+### 1. Admin API Data Boundary
+* The admin API returns account-level information such as names, emails, registration dates, and vault entry counts; it does not return vault password records, ciphertext, or encryption keys.
+* Backend role checks restrict admin endpoints. This describes the current API boundary—not protection from a backend operator or a compromised backend, which can access vault data through other server-side flows.
 
 ### 2. Time-Aware Personalized Workspace
 * Dashboard header automatically adapts to the administrator's **local device clock (client timezone)**:

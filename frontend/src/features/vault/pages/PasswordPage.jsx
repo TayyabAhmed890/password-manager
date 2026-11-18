@@ -46,6 +46,38 @@ const PasswordStrengthWarning = ({ entry, isOpen, onOpen, onBlur, placement }) =
   )
 }
 
+const VaultEntrySkeleton = ({ item }) => {
+  const hasEmail = item !== 1
+
+  return (
+    <div
+      aria-hidden="true"
+      className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5"
+    >
+      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-end sm:gap-x-4 sm:gap-y-0">
+        <span className="flex size-10 shrink-0 animate-pulse rounded-xl border border-neutral-200 bg-neutral-50 sm:hidden" />
+        <span className="hidden size-10 animate-pulse self-start rounded-xl border border-neutral-200 bg-neutral-50 sm:flex" />
+        <div className="col-start-2 row-start-1 min-w-0 self-center space-y-2">
+          <span className="block h-4 w-2/5 animate-pulse rounded bg-neutral-100" />
+          {hasEmail && <span className="block h-5 w-3/5 animate-pulse rounded bg-neutral-100" />}
+        </div>
+        <div
+          className={`col-span-2 row-start-2 flex h-10 min-w-0 items-center rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${
+            hasEmail ? 'sm:mt-4' : 'sm:mt-2'
+          }`}
+        >
+          <span className={`h-3 animate-pulse rounded bg-neutral-100 ${hasEmail ? 'w-3/5' : 'w-2/5'}`} />
+        </div>
+        <div className="col-span-2 row-start-3 grid min-h-10 w-full grid-cols-3 gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-2 sm:flex sm:w-auto sm:flex-nowrap sm:self-end">
+          <span className="h-10 flex-1 animate-pulse rounded-lg bg-neutral-100 sm:w-24 sm:flex-none" />
+          <span className="h-10 flex-1 animate-pulse rounded-lg bg-neutral-100 sm:w-20 sm:flex-none" />
+          <span className="h-10 flex-1 animate-pulse rounded-lg bg-neutral-100 sm:size-10 sm:flex-none" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const PasswordPage = () => {
   const location = useLocation()
   const navigate = useNavigate()
@@ -70,11 +102,20 @@ const PasswordPage = () => {
   const [editingEntry, setEditingEntry] = useState(null)
   const [strengthNoticeId, setStrengthNoticeId] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+  const [showSecretAddLabel, setShowSecretAddLabel] = useState(false)
   const visibleEntries = entries.filter((entry) => {
     if (emailFilter === 'with') return Boolean(entry.email?.trim())
     if (emailFilter === 'without') return !entry.email?.trim()
     return true
   })
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setShowSecretAddLabel((current) => !current)
+    }, 3500)
+
+    return () => window.clearInterval(interval)
+  }, [])
 
   const handleExpiredSession = useCallback((error) => {
     if (error instanceof AuthApiError && error.status === 401) {
@@ -282,11 +323,19 @@ const PasswordPage = () => {
         ) : (
           <Link
             to="/passwords/create"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-3 text-sm font-semibold text-white transition hover:bg-neutral-700 sm:px-4 font-space"
+            aria-label="Add a password or secret"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-3 text-sm font-semibold text-white transition hover:bg-neutral-700 sm:px-3 font-space"
           >
             <Plus size={17} aria-hidden="true" />
             <span className="sm:hidden">Add</span>
-            <span className="hidden sm:inline">Add a password</span>
+            <span className="hidden w-[8em] whitespace-nowrap sm:inline-block">
+              <span
+                key={showSecretAddLabel ? 'secret' : 'password'}
+                className="vault-add-label inline-block"
+              >
+                {showSecretAddLabel ? 'Add a secret' : 'Add a password'}
+              </span>
+            </span>
           </Link>
         )}
       </header>
@@ -300,8 +349,20 @@ const PasswordPage = () => {
       <section aria-labelledby="saved-logins-heading" className="mt-6">
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex min-w-0 flex-nowrap items-center gap-2 sm:gap-x-3">
-            <h2 id="saved-logins-heading" className="shrink-0 text-base font-semibold text-neutral-950 font-space sm:text-lg">
-              Saved passwords
+            <h2
+              id="saved-logins-heading"
+              aria-label="Saved passwords or secrets"
+              className="shrink-0 text-base font-semibold text-neutral-950 font-space sm:text-lg"
+            >
+              Saved{' '}
+              <span aria-hidden="true" className="inline-block w-[5.5em] whitespace-nowrap">
+                <span
+                  key={showSecretAddLabel ? 'secrets' : 'passwords'}
+                  className="vault-add-label inline-block"
+                >
+                  {showSecretAddLabel ? 'secrets' : 'passwords'}
+                </span>
+              </span>
             </h2>
             {!isLoading && (
               <span className="shrink-0 whitespace-nowrap rounded-full bg-neutral-100 px-2 py-1 text-[11px] font-bold text-neutral-600 font-jakarta sm:px-2.5 sm:text-xs">
@@ -336,7 +397,7 @@ const PasswordPage = () => {
           </p>
         )}
 
-        {vaultCount > 0 && (
+        {vaultCount > 0 ? (
           <>
             <label className="mt-4 flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 focus-within:border-neutral-400">
               <Search size={17} className="shrink-0 text-neutral-400" aria-hidden="true" />
@@ -378,51 +439,32 @@ const PasswordPage = () => {
               ))}
             </div>
           </>
-        )}
+        ) : isLoading ? (
+          <div className="mt-4" aria-hidden="true">
+            <div className="flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5">
+              <span className="size-4 animate-pulse rounded bg-neutral-100" />
+              <span className="h-4 w-40 animate-pulse rounded bg-neutral-100" />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="h-9 w-12 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
+              <span className="h-9 w-20 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
+              <span className="h-9 w-24 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
+            </div>
+          </div>
+        ) : null}
 
         {isLoading ? (
           <div className="mt-5 space-y-3" role="status" aria-label="Loading saved logins">
             <span className="sr-only">Loading your saved logins…</span>
             {[0, 1, 2].map((item) => (
-              <div
-                key={item}
-                aria-hidden="true"
-                className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5"
-              >
-                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-x-4 sm:gap-y-4">
-                  <span className="size-10 animate-pulse rounded-xl bg-neutral-100" />
-                  <div className="col-start-2 row-start-1 min-w-0 space-y-2">
-                    <span className="block h-4 w-2/5 animate-pulse rounded bg-neutral-100" />
-                    <span className="block h-3 w-3/5 animate-pulse rounded bg-neutral-100" />
-                    <span className="mt-3 block h-10 w-full animate-pulse rounded-lg bg-neutral-100" />
-                  </div>
-                  <div className="col-start-2 row-start-2 flex justify-end gap-2 sm:col-start-3 sm:row-start-1">
-                    <span className="size-10 animate-pulse rounded-lg bg-neutral-100" />
-                    <span className="size-10 animate-pulse rounded-lg bg-neutral-100" />
-                    <span className="size-10 animate-pulse rounded-lg bg-neutral-100" />
-                  </div>
-                </div>
-              </div>
+              <VaultEntrySkeleton key={item} item={item} />
             ))}
           </div>
         ) : isSearching ? (
           <div className="mt-5 space-y-3" role="status" aria-label="Loading saved logins">
             <span className="sr-only">Loading saved logins</span>
             {[0, 1].map((item) => (
-              <div
-                key={item}
-                aria-hidden="true"
-                className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="size-10 animate-pulse rounded-xl bg-neutral-100" />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <span className="block h-4 w-2/5 animate-pulse rounded bg-neutral-100" />
-                    <span className="block h-3 w-3/5 animate-pulse rounded bg-neutral-100" />
-                    <span className="mt-3 block h-10 w-full animate-pulse rounded-lg bg-neutral-100" />
-                  </div>
-                </div>
-              </div>
+              <VaultEntrySkeleton key={item} item={item} />
             ))}
           </div>
         ) : visibleEntries.length === 0 && errorMessage ? (
