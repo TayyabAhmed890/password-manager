@@ -17,10 +17,16 @@ const passwordSchema = new mongoose.Schema(
 
     email: {
       type: String,
-      required: true,
       trim: true,
       lowercase: true,
       maxlength: 254,
+    },
+    passwordStrength: {
+      type: String,
+      enum: ["weak", "strong"],
+    },
+    passwordStrengthVersion: {
+      type: Number,
     },
 
     encryptedPassword: {

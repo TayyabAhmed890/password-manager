@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { getRedisClient } = require("../middlewares/rateLimit.middleware");
 
 const CACHE_TTL_SECONDS = 60;
-const CACHE_PREFIX = "password-manager:vault-cache:v1";
+const CACHE_PREFIX = "password-manager:vault-cache:v4";
 
 const getUserCachePrefix = (userId) => {
   const userHash = crypto

@@ -10,6 +10,7 @@ const PasswordField = ({
   placeholder,
   autoComplete,
   minLength,
+  maxLength,
   describedBy,
   error,
 }) => {
@@ -40,6 +41,7 @@ const PasswordField = ({
           onChange={onChange}
           required
           minLength={minLength}
+          maxLength={maxLength}
           aria-describedby={inputDescribedBy}
           aria-invalid={Boolean(error)}
           className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white pl-10 pr-12 text-sm text-neutral-950 outline-none transition placeholder:text-neutral-400 hover:border-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"

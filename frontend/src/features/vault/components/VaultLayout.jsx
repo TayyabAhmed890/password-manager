@@ -45,14 +45,7 @@ const VaultLayout = () => {
   const displayName = getDisplayName(user)
   const initials = displayName.slice(0, 1).toUpperCase()
 
-  // 1. READ EFFECT: Jab bhi naya user login ho ya themeKey badle, us user ki saved theme load karo
-  useEffect(() => {
-    if (!themeKey) return
-    const savedTheme = window.localStorage.getItem(themeKey)
-    setIsDarkMode(savedTheme === 'dark')
-  }, [themeKey])
-
-  // 2. WRITE EFFECT: Jab user dark/light toggle kare, to us specific user ki key me setting save karo
+  // Persist the theme selected for this account.
   useEffect(() => {
     if (themeKey) {
       window.localStorage.setItem(themeKey, isDarkMode ? 'dark' : 'light')

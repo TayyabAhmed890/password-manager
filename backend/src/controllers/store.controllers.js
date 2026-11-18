@@ -11,6 +11,10 @@ const {
 const { invalidateAdminUsersCache } = require("../utils/adminUsersCache");
 const { isValidEmail, normalizeEmail } = require("../utils/inputValidation");
 const {
+  getPasswordStrength,
+  PASSWORD_STRENGTH_VERSION,
+} = require("../utils/passwordStrength");
+const {
   MAX_VAULT_ENTRIES,
   ensureVaultEntryCount,
   reserveVaultEntrySlot,
@@ -21,6 +25,96 @@ const {
   encrypt,
   decrypt,
 } = require("../utils/encryption");
+
+const MAX_VAULT_PASSWORD_LENGTH = 4096;
+const MAX_VAULT_PASSWORD_BYTES = 8192;
+const isVaultPasswordTooLong = (password) =>
+  password.length > MAX_VAULT_PASSWORD_LENGTH ||
+  Buffer.byteLength(password, "utf8") > MAX_VAULT_PASSWORD_BYTES;
+
+const ensurePasswordStrength = async (userId, entries) => {
+  const entriesNeedingStrength = entries.filter(
+    (entry) =>
+      entry.passwordStrengthVersion !== PASSWORD_STRENGTH_VERSION ||
+      (entry.passwordStrength !== "weak" && entry.passwordStrength !== "strong")
+  );
+  if (!entriesNeedingStrength.length) return entries;
+
+  const ids = entriesNeedingStrength.map((entry) => entry.id);
+  const encryptedEntries = await Password.find({
+    userId,
+    _id: { $in: ids },
+  })
+    .select("_id encryptedPassword iv authTag encryptionVersion")
+    .lean();
+  const encryptedEntriesById = new Map(
+    encryptedEntries.map((entry) => [String(entry._id), entry])
+  );
+  const dek = await getUserVaultKey(userId);
+
+  try {
+    for (const entry of entriesNeedingStrength) {
+      const encryptedEntry = encryptedEntriesById.get(entry.id);
+      if (!encryptedEntry) continue;
+      if (encryptedEntry.encryptionVersion !== 1) {
+        throw new Error("Vault password uses an unsupported encryption version.");
+      }
+
+      const password = decrypt(
+        encryptedEntry.encryptedPassword,
+        encryptedEntry.iv,
+        encryptedEntry.authTag,
+        dek
+      );
+      entry.passwordStrength = getPasswordStrength(password);
+    }
+  } finally {
+    dek.fill(0);
+  }
+
+  const strengthUpdates = entriesNeedingStrength
+    .filter((entry) => entry.passwordStrength === "weak" || entry.passwordStrength === "strong")
+    .map((entry) => ({
+      updateOne: {
+        filter: {
+          _id: entry.id,
+          userId,
+          passwordStrengthVersion: { $ne: PASSWORD_STRENGTH_VERSION },
+        },
+        update: {
+          $set: {
+            passwordStrength: entry.passwordStrength,
+            passwordStrengthVersion: PASSWORD_STRENGTH_VERSION,
+          },
+        },
+      },
+    }));
+
+  if (strengthUpdates.length) {
+    await Password.bulkWrite(strengthUpdates);
+    const updatedEntries = await Password.find({
+      userId,
+      _id: { $in: ids },
+    })
+      .select("_id passwordStrength passwordStrengthVersion")
+      .lean();
+    const updatedEntriesById = new Map(
+      updatedEntries.map((entry) => [String(entry._id), entry])
+    );
+
+    for (const entry of entriesNeedingStrength) {
+      const updatedEntry = updatedEntriesById.get(entry.id);
+      if (updatedEntry?.passwordStrengthVersion === PASSWORD_STRENGTH_VERSION) {
+        entry.passwordStrength = updatedEntry.passwordStrength;
+        entry.passwordStrengthVersion = updatedEntry.passwordStrengthVersion;
+      } else {
+        entry.passwordStrength = undefined;
+        entry.passwordStrengthVersion = undefined;
+      }
+    }
+  }
+  return entries;
+};
 
 
 // ============================================================
@@ -78,19 +172,37 @@ const getPasswords = async (req, res) => {
       passwords = await Password.find({
         userId,
       })
-        .select("website email createdAt")
+        .select("website email createdAt passwordStrength passwordStrengthVersion")
         .sort({
           createdAt: -1,
         })
         .lean();
 
+      const requiresStrengthMigration = passwords.some(
+        (entry) => entry.passwordStrengthVersion !== PASSWORD_STRENGTH_VERSION
+      );
       passwords = passwords.map((entry) => ({
         id: String(entry._id),
         website: entry.website,
         email: entry.email,
         createdAt: entry.createdAt,
+        passwordStrength: entry.passwordStrength,
+        passwordStrengthVersion: entry.passwordStrengthVersion,
       }));
-      await cacheVaultList(userId, passwords);
+      passwords = await ensurePasswordStrength(userId, passwords);
+      const hasStrengthForEveryEntry = passwords.every((entry) =>
+        entry.passwordStrength === "weak" || entry.passwordStrength === "strong"
+      );
+      passwords = passwords.map(({
+        id,
+        website,
+        email,
+        createdAt,
+        passwordStrength,
+      }) => ({ id, website, email, createdAt, passwordStrength }));
+      if (hasStrengthForEveryEntry && !requiresStrengthMigration) {
+        await cacheVaultList(userId, passwords);
+      }
     }
 
     console.info(`[vault-cache] GET /api/store source=${cacheHit ? "Upstash" : "MongoDB"}`);
@@ -158,11 +270,7 @@ const createPassword = async (req, res) => {
       });
     }
 
-    const {
-      website,
-      email,
-      password,
-    } = req.body || {};
+    const { website, email, password } = req.body || {};
 
     // ----------------------------------------------------------
     // Validate input types.
@@ -172,13 +280,18 @@ const createPassword = async (req, res) => {
     // ----------------------------------------------------------
     if (
       typeof website !== "string" ||
-      typeof email !== "string" ||
       typeof password !== "string"
     ) {
       return res.status(400).json({
         success: false,
         message:
-          "Website, email and password must be provided.",
+          "Website and password must be provided.",
+      });
+    }
+    if (email !== undefined && email !== null && typeof email !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Email must be a string.",
       });
     }
 
@@ -199,13 +312,6 @@ const createPassword = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Website name is required.",
-      });
-    }
-
-    if (!cleanEmail) {
-      return res.status(400).json({
-        success: false,
-        message: "Email is required.",
       });
     }
 
@@ -238,7 +344,7 @@ const createPassword = async (req, res) => {
 
     // 4096 characters is already far beyond normal password
     // length but still gives the user room for long passwords.
-    if (password.length > 4096) {
+    if (isVaultPasswordTooLong(password)) {
       return res.status(400).json({
         success: false,
         message: "Password is too long.",
@@ -248,7 +354,7 @@ const createPassword = async (req, res) => {
     // ----------------------------------------------------------
     // Basic email format validation.
     // ----------------------------------------------------------
-    if (!isValidEmail(cleanEmail)) {
+    if (cleanEmail && !isValidEmail(cleanEmail)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid email address.",
@@ -283,11 +389,13 @@ const createPassword = async (req, res) => {
           [{
             userId,
             website: cleanWebsite,
-            email: cleanEmail,
+            ...(cleanEmail ? { email: cleanEmail } : {}),
             encryptedPassword: encryptedPassword.encrypted,
             iv: encryptedPassword.iv,
             authTag: encryptedPassword.authTag,
             encryptionVersion: 1,
+            passwordStrength: getPasswordStrength(password),
+            passwordStrengthVersion: PASSWORD_STRENGTH_VERSION,
           }],
           { session }
         );
@@ -320,8 +428,9 @@ const createPassword = async (req, res) => {
       data: {
         id: savedPassword._id,
         website: savedPassword.website,
-        email: savedPassword.email,
+        email: savedPassword.email ?? null,
         createdAt: savedPassword.createdAt,
+        passwordStrength: savedPassword.passwordStrength,
       },
     });
 
@@ -598,7 +707,7 @@ const updatePassword = async (req, res) => {
     // Update email (if provided)
     // ----------------------------------------------------------
     if (email !== undefined) {
-      if (typeof email !== "string") {
+      if (email !== null && typeof email !== "string") {
         return res.status(400).json({
           success: false,
           message: "Email must be a string.",
@@ -607,13 +716,6 @@ const updatePassword = async (req, res) => {
 
       const cleanEmail = normalizeEmail(email);
 
-      if (!cleanEmail) {
-        return res.status(400).json({
-          success: false,
-          message: "Email cannot be empty.",
-        });
-      }
-
       if (cleanEmail.length > 254) {
         return res.status(400).json({
           success: false,
@@ -621,14 +723,14 @@ const updatePassword = async (req, res) => {
         });
       }
 
-      if (!isValidEmail(cleanEmail)) {
+      if (cleanEmail && !isValidEmail(cleanEmail)) {
         return res.status(400).json({
           success: false,
           message: "Please provide a valid email address.",
         });
       }
 
-      savedPassword.email = cleanEmail;
+      savedPassword.email = cleanEmail || undefined;
     }
 
     // ----------------------------------------------------------
@@ -649,7 +751,7 @@ const updatePassword = async (req, res) => {
         });
       }
 
-      if (password.length > 4096) {
+      if (isVaultPasswordTooLong(password)) {
         return res.status(400).json({
           success: false,
           message: "Password is too long.",
@@ -664,6 +766,8 @@ const updatePassword = async (req, res) => {
         savedPassword.iv = encryptedPassword.iv;
         savedPassword.authTag = encryptedPassword.authTag;
         savedPassword.encryptionVersion = 1;
+        savedPassword.passwordStrength = getPasswordStrength(password);
+        savedPassword.passwordStrengthVersion = PASSWORD_STRENGTH_VERSION;
       } finally {
         dek.fill(0);
       }
@@ -685,7 +789,8 @@ const updatePassword = async (req, res) => {
       data: {
         id: savedPassword._id,
         website: savedPassword.website,
-        email: savedPassword.email,
+        email: savedPassword.email ?? null,
+        passwordStrength: savedPassword.passwordStrength,
         createdAt: savedPassword.createdAt,
         updatedAt: savedPassword.updatedAt,
       },

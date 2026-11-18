@@ -144,6 +144,10 @@ html.theme-switching *::after {
   background-color: #3a272b;
 }
 
+.vault-app[data-theme="dark"] .hover\:bg-red-100:hover {
+  background-color: #482f34;
+}
+
 .vault-app[data-theme="dark"] .border-red-200 {
   border-color: #674047;
 }
@@ -152,6 +156,18 @@ html.theme-switching *::after {
 .vault-app[data-theme="dark"] .text-red-800,
 .vault-app[data-theme="dark"] .text-red-900 {
   color: #ff6366;
+}
+
+.vault-app[data-theme="dark"] .bg-red-500 {
+  background-color: #e85c63;
+}
+
+.vault-app[data-theme="dark"] .text-yellow-700 {
+  color: #f1d36b;
+}
+
+.vault-app[data-theme="dark"] .bg-yellow-500 {
+  background-color: #edc449;
 }
 
 .vault-app[data-theme="dark"] .bg-amber-50 {
@@ -166,6 +182,42 @@ html.theme-switching *::after {
   color: #e9cd91;
 }
 
+.vault-app[data-theme="dark"] .text-amber-950 {
+  color: #f1dfb2;
+}
+
+.vault-app[data-theme="dark"] .text-amber-700 {
+  color: #d7b86f;
+}
+
+.vault-app[data-theme="dark"] .bg-amber-100 {
+  background-color: #46402f;
+}
+
+.vault-app[data-theme="dark"] .bg-amber-500 {
+  background-color: #c99d46;
+}
+
+.vault-app[data-theme="dark"] .border-amber-300 {
+  border-color: #74613b;
+}
+
+.vault-app[data-theme="dark"] .hover\:bg-amber-50:hover {
+  background-color: #46402f;
+}
+
+.vault-app[data-theme="dark"] .hover\:bg-amber-100:hover {
+  background-color: #504733;
+}
+
+.vault-app[data-theme="dark"] .text-emerald-700 {
+  color: #8fd7b4;
+}
+
+.vault-app[data-theme="dark"] .bg-emerald-600 {
+  background-color: #38a178;
+}
+
 .vault-app[data-theme="dark"] .bg-green-700 {
   background-color: #28644c;
 }
@@ -176,6 +228,10 @@ html.theme-switching *::after {
 
 .vault-app[data-theme="dark"] .text-green-700 {
   color: #8bc9a8;
+}
+
+.vault-app[data-theme="dark"] .bg-green-600 {
+  background-color: #3a9a70;
 }
 
 .vault-app[data-theme="dark"] .bg-indigo-50 {

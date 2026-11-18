@@ -16,7 +16,7 @@ import {
   deleteVaultEntry,
   getVaultEntries,
   revealVaultEntry,
-  updateVaultEntryPassword,
+  updateVaultEntry,
 } from '../src/features/vault/api/vaultApi.js'
 
 const createResponse = ({
@@ -122,11 +122,13 @@ test('session, account, and vault operations use their protected API routes', as
     await getVaultEntries('example.com & user')
     await createVaultEntry({
       website: 'example.com',
-      email: 'user@example.com',
       password: 'stored password',
     })
     await revealVaultEntry('entry-123')
-    await updateVaultEntryPassword('entry-123', 'UpdatedVault!Pass')
+    await updateVaultEntry('entry-123', {
+      password: 'UpdatedVault!Pass',
+      email: '',
+    })
     await deleteVaultEntry('entry-123')
 
     assert.deepEqual(requests.map(({ url, options }) => [url, options.method]), [
@@ -148,8 +150,13 @@ test('session, account, and vault operations use their protected API routes', as
     assert.deepEqual(JSON.parse(requests[3].options.body), {
       currentPassword: 'current',
     })
+    assert.deepEqual(JSON.parse(requests[6].options.body), {
+      website: 'example.com',
+      password: 'stored password',
+    })
     assert.deepEqual(JSON.parse(requests[8].options.body), {
       password: 'UpdatedVault!Pass',
+      email: '',
     })
   } finally {
     globalThis.fetch = originalFetch

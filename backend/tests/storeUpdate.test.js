@@ -57,6 +57,8 @@ async function runTests() {
     userId: userAId,
     website: "github.com",
     email: "usera@example.com",
+    passwordStrength: "strong",
+    passwordStrengthVersion: 2,
     encryptedPassword: initialEnc.encrypted,
     iv: initialEnc.iv,
     authTag: initialEnc.authTag,
@@ -131,6 +133,23 @@ async function runTests() {
   }
 
   // -------------------------------------------------------------
+  // Test 3b: UTF-8 byte limit stays below the JSON request limit
+  // -------------------------------------------------------------
+  {
+    const ctx = createMockContext(
+      { id: recordId },
+      { password: "あ".repeat(2731) },
+      { id: userAId }
+    );
+    await updatePassword(ctx.req, ctx.res);
+    assert.strictEqual(ctx.getStatus(), 400);
+    assert.strictEqual(ctx.getJson()?.message, "Password is too long.");
+    assert.strictEqual(mockRecord.passwordStrength, "strong");
+    console.log("✔ Test 3b Passed: Oversized UTF-8 vault passwords are rejected before encryption.");
+    passedCount++;
+  }
+
+  // -------------------------------------------------------------
   // Test 4: Record not found (non-existent ID)
   // -------------------------------------------------------------
   {
@@ -179,6 +198,25 @@ async function runTests() {
   }
 
   // -------------------------------------------------------------
+  // Test 6b: Email can be removed without changing the password
+  // -------------------------------------------------------------
+  {
+    const ctx = createMockContext(
+      { id: recordId },
+      { email: "" },
+      { id: userAId }
+    );
+    await updatePassword(ctx.req, ctx.res);
+    assert.strictEqual(ctx.getStatus(), 200);
+    assert.strictEqual(mockRecord.email, undefined);
+    assert.strictEqual(ctx.getJson()?.data.email, null);
+    assert.strictEqual(mockRecord.passwordStrength, "strong");
+    assert.strictEqual(mockRecord.passwordStrengthVersion, 2);
+    console.log("✔ Test 6b Passed: Email can be removed without changing the saved password.");
+    passedCount++;
+  }
+
+  // -------------------------------------------------------------
   // Test 7: Successful update of password with re-encryption
   // -------------------------------------------------------------
   {
@@ -193,6 +231,8 @@ async function runTests() {
     assert.notStrictEqual(mockRecord.encryptedPassword, initialEnc.encrypted, "Ciphertext must be re-encrypted");
     assert.notStrictEqual(mockRecord.iv, initialEnc.iv, "IV must be freshly generated");
     assert.notStrictEqual(mockRecord.authTag, initialEnc.authTag, "authTag must be freshly generated");
+    assert.strictEqual(mockRecord.passwordStrength, "strong");
+    assert.strictEqual(mockRecord.passwordStrengthVersion, 2);
 
     // Decrypt the newly stored record and verify exact match
     const decrypted = decrypt(

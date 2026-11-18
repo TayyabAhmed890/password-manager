@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Globe2, LoaderCircle, Mail } from 'lucide-react'
+import { ArrowLeft, Globe2, LoaderCircle, Mail, Minus, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import PasswordField from '../../auth/components/PasswordField'
 import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
 import { isValidEmail } from '../../auth/utils/authValidation'
 import { createVaultEntry, getVaultEntries } from '../api/vaultApi'
+import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter'
+import WeakPasswordConfirmationDialog from '../components/WeakPasswordConfirmationDialog'
 import { useAuth } from '../../../app/useAuth'
 import { useVaultToast } from '../components/useVaultToast'
 
@@ -14,6 +17,7 @@ const CreatePasswordPage = () => {
   const { showToast } = useVaultToast()
   const [website, setWebsite] = useState('')
   const [email, setEmail] = useState('')
+  const [isEmailEnabled, setIsEmailEnabled] = useState(false)
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [errorMessage, setErrorMessage] = useState('')
@@ -21,6 +25,8 @@ const CreatePasswordPage = () => {
   const [isVaultUsageLoading, setIsVaultUsageLoading] = useState(true)
   const [vaultCount, setVaultCount] = useState(null)
   const [maxEntries, setMaxEntries] = useState(10)
+  const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
+  const passwordStrength = password ? getPasswordStrength(password) : null
 
   useEffect(() => {
     let active = true
@@ -48,8 +54,7 @@ const CreatePasswordPage = () => {
     }
   }, [clearAuthenticatedUser, navigate])
 
-  const handleSubmit = async (event) => {
-    event.preventDefault()
+  const savePassword = async (allowWeakPassword = false) => {
     if (isSubmitting) return
 
     const errors = {}
@@ -59,13 +64,12 @@ const CreatePasswordPage = () => {
       errors.website = 'The website or service name is too long.'
     }
 
-    if (!email.trim()) {
-      errors.email = 'Enter the sign-in email.'
-    } else if (!isValidEmail(email.trim()) || email.trim().length > 254) {
+    if (isEmailEnabled && email.trim() && (!isValidEmail(email.trim()) || email.trim().length > 254)) {
       errors.email = 'Enter a valid sign-in email.'
     }
 
     if (!password) errors.password = 'Enter the password you want to save.'
+    else if (isVaultPasswordTooLong(password)) errors.password = 'That password is too long.'
 
     setFieldErrors(errors)
     setErrorMessage('')
@@ -76,11 +80,17 @@ const CreatePasswordPage = () => {
       return
     }
 
+    if (passwordStrength === 'weak' && !allowWeakPassword) {
+      setShowWeakPasswordWarning(true)
+      return
+    }
+
+    setShowWeakPasswordWarning(false)
     setIsSubmitting(true)
     try {
       await createVaultEntry({
         website: website.trim(),
-        email: email.trim(),
+        ...(isEmailEnabled && email.trim() ? { email: email.trim() } : {}),
         password,
       })
       navigate('/passwords', {
@@ -112,6 +122,16 @@ const CreatePasswordPage = () => {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    savePassword()
+  }
+
+  const handleSaveWeakPassword = (event) => {
+    event.preventDefault()
+    savePassword(true)
   }
 
   return (
@@ -172,11 +192,13 @@ const CreatePasswordPage = () => {
               name="website"
               type="text"
               autoComplete="url"
+              required
               placeholder="example.com"
               value={website}
               onChange={(event) => {
                 setWebsite(event.target.value)
                 setFieldErrors((errors) => ({ ...errors, website: '' }))
+                setErrorMessage('')
               }}
               maxLength={255}
               aria-invalid={Boolean(fieldErrors.website)}
@@ -190,33 +212,60 @@ const CreatePasswordPage = () => {
         </div>
 
         <div>
-          <label htmlFor="vault-email" className="mb-2 block text-sm font-medium text-neutral-800">
-            Email
-          </label>
-          <div className="relative">
-            <Mail size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
-            <input
-              id="vault-email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck="false"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                setFieldErrors((errors) => ({ ...errors, email: '' }))
-              }}
-              maxLength={254}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? 'vault-email-error' : undefined}
-              className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white pl-10 pr-4 text-sm outline-none focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
-            />
+          <button
+            type="button"
+            aria-expanded={isEmailEnabled}
+            disabled={isSubmitting}
+            onClick={() => {
+              setIsEmailEnabled((enabled) => !enabled)
+              setEmail('')
+              setFieldErrors((errors) => ({ ...errors, email: '' }))
+              setErrorMessage('')
+            }}
+            className="mb-2 inline-flex min-h-9 items-center gap-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isEmailEnabled ? <Minus size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            {isEmailEnabled ? 'Remove email' : 'Add email (optional)'}
+          </button>
+          <div
+            aria-hidden={!isEmailEnabled}
+            inert={!isEmailEnabled}
+            className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+              isEmailEnabled ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            }`}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <label htmlFor="vault-email" className="mb-2 block text-sm font-medium text-neutral-800">
+                Email
+              </label>
+              <div className="relative">
+                <Mail size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
+                <input
+                  id="vault-email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck="false"
+                  disabled={!isEmailEnabled || isSubmitting}
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value)
+                    setFieldErrors((errors) => ({ ...errors, email: '' }))
+                    setErrorMessage('')
+                  }}
+                  maxLength={254}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'vault-email-error' : undefined}
+                  className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white pl-10 pr-4 text-sm outline-none focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
+                />
+              </div>
+              {fieldErrors.email && (
+                <p id="vault-email-error" role="alert" className="mt-2 text-sm text-red-700">{fieldErrors.email}</p>
+              )}
+            </div>
           </div>
-          {fieldErrors.email && (
-            <p id="vault-email-error" role="alert" className="mt-2 text-sm text-red-700">{fieldErrors.email}</p>
-          )}
         </div>
 
         <PasswordField
@@ -226,11 +275,15 @@ const CreatePasswordPage = () => {
           onChange={(event) => {
             setPassword(event.target.value)
             setFieldErrors((errors) => ({ ...errors, password: '' }))
+            setErrorMessage('')
+            setShowWeakPasswordWarning(false)
           }}
           placeholder="Enter the password to save"
           autoComplete="new-password"
+          maxLength={4096}
           error={fieldErrors.password}
         />
+        <PasswordStrengthMeter password={password} />
 
         <p className="font-sans rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs leading-5 text-neutral-600">
           Your saved password is encrypted before it is stored and is only revealed when you ask to view it.
@@ -251,7 +304,7 @@ const CreatePasswordPage = () => {
           </Link>
           <button
             type="submit"
-            disabled={isSubmitting || (vaultCount !== null && vaultCount >= maxEntries)}
+            disabled={isSubmitting || showWeakPasswordWarning || (vaultCount !== null && vaultCount >= maxEntries)}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-60"
           >
             {isSubmitting && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
@@ -260,6 +313,13 @@ const CreatePasswordPage = () => {
         </div>
         {isSubmitting && <p className="sr-only" role="status">Saving this password</p>}
       </form>
+      {showWeakPasswordWarning && passwordStrength === 'weak' && (
+        <WeakPasswordConfirmationDialog
+          onCancel={() => setShowWeakPasswordWarning(false)}
+          onConfirm={handleSaveWeakPassword}
+          isSubmitting={isSubmitting}
+        />
+      )}
     </div>
   )
 }

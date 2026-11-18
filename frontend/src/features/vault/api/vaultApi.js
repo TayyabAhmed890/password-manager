@@ -12,10 +12,10 @@ export const getVaultEntries = (search = '') => {
 export const createVaultEntry = (entry) =>
   requestApi('/api/store/create', { method: 'POST', payload: entry })
 
-export const updateVaultEntryPassword = (id, password) =>
+export const updateVaultEntry = (id, details) =>
   requestApi(`/api/store/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    payload: { password },
+    payload: details,
   })
 
 export const revealVaultEntry = (id) =>

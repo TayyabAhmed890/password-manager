@@ -100,7 +100,6 @@ async function runTests() {
     userId,
     body: {
       website: "example.com",
-      email: "person@example.com",
       password: "vault-secret",
     },
   });
@@ -109,8 +108,13 @@ async function runTests() {
   assert.strictEqual(createContextResult.getStatus(), 201);
   assert.strictEqual(queriedKeyUserId, userId);
   assert.strictEqual(savedRecord.encryptionVersion, 1);
+  assert.strictEqual(savedRecord.email, undefined);
+  assert.strictEqual(savedRecord.passwordStrength, "weak");
+  assert.strictEqual(savedRecord.passwordStrengthVersion, 2);
   assert.notStrictEqual(savedRecord.encryptedPassword, "vault-secret");
   assert.strictEqual(createContextResult.getBody().data.password, undefined);
+  assert.strictEqual(createContextResult.getBody().data.email, null);
+  assert.strictEqual(createContextResult.getBody().data.passwordStrength, "weak");
   console.log("✔ Test 1 Passed: Create encrypts the vault password with that user's DEK.");
 
   Password.findOne = (filter) => {
