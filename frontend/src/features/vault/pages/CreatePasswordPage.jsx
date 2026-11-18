@@ -121,7 +121,7 @@ const CreatePasswordPage = () => {
         className="inline-flex min-h-9 items-center gap-2 text-sm font-medium text-neutral-600 hover:text-neutral-950"
       >
         <ArrowLeft size={16} aria-hidden="true" />
-        Back to passwords
+        Back to vault
       </Link>
 
       <div className="mt-5">
@@ -172,7 +172,7 @@ const CreatePasswordPage = () => {
               name="website"
               type="text"
               autoComplete="url"
-              placeholder="Example: example.com"
+              placeholder="example.com"
               value={website}
               onChange={(event) => {
                 setWebsite(event.target.value)
