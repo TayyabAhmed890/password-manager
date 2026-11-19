@@ -56,18 +56,21 @@ async function runTests() {
   assert(vaultKeyUserId, "VaultKey userId path must exist");
   assert.strictEqual(vaultKeyUserId.options.ref, "user");
   assert.strictEqual(vaultKeyUserId.options.unique, true);
-  assert(VaultKey.schema.path("wrappedDek"));
-  assert(VaultKey.schema.path("iv"));
-  assert(VaultKey.schema.path("authTag"));
+  assert(VaultKey.schema.path("passphraseWrapper"));
+  assert(VaultKey.schema.path("recoveryWrapper"));
+  assert(VaultKey.schema.path("keyCheck"));
+  assert(VaultKey.schema.path("kdf"));
+  assert(VaultKey.schema.path("kdfIterations"));
+  assert(VaultKey.schema.path("salt"));
   assert(VaultKey.schema.path("keyVersion"));
   assert.strictEqual(VaultKey.schema.path("dek"), undefined);
-  assert.strictEqual(Password.schema.path("encryptionVersion").options.default, 1);
-  assert.strictEqual(Password.schema.path("email").options.required, undefined);
-  assert.deepStrictEqual(Password.schema.path("passwordStrength").options.enum, ["weak", "strong"]);
-  assert.strictEqual(Password.schema.path("passwordStrengthVersion").options.type, Number);
-  assert.strictEqual(Password.schema.path("passwordLength").options.type, Number);
-  assert.strictEqual(Password.schema.path("passwordLength").options.min, 0);
-  console.log("✔ Test 4 Passed: Vault key schema stores one wrapped key per user and vault items are versioned.");
+  assert.strictEqual(Password.schema.path("ciphertext").options.required, true);
+  assert.strictEqual(Password.schema.path("iv").options.required, true);
+  assert.strictEqual(Password.schema.path("cryptoVersion").options.default, 2);
+  for (const plaintextField of ["email", "password", "passwordStrength", "passwordLength", "encryptedPassword"]) {
+    assert.strictEqual(Password.schema.path(plaintextField), undefined);
+  }
+  console.log("✔ Test 4 Passed: Vault schemas persist only wrapped keys and client-encrypted entry payloads.");
   passedCount++;
 
   console.log(`\nAll ${passedCount} Phase 1C model schema tests completed successfully!`);

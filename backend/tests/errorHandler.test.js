@@ -156,10 +156,10 @@ async function runTests() {
     }
 
     // -------------------------------------------------------------
-    // Payload too large (exceeds 10kb limit) returns 413 JSON
+    // Payload too large (exceeds 24kb limit) returns 413 JSON
     // -------------------------------------------------------------
     {
-      const largePayload = JSON.stringify({ data: "x".repeat(15 * 1024) }); // ~15kb
+      const largePayload = JSON.stringify({ data: "x".repeat(25 * 1024) }); // ~25kb
       const res = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -170,7 +170,7 @@ async function runTests() {
       const json = await res.json();
       assert.strictEqual(json.success, false);
       assert.strictEqual(json.message, "Request payload too large.");
-      console.log("✔ Test Passed: Payload exceeding 10kb returns 413 JSON.");
+      console.log("✔ Test Passed: Payload exceeding 24kb returns 413 JSON.");
       passedCount++;
     }
   } finally {

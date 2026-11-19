@@ -4,7 +4,6 @@ const validateEnv = require("../src/config/validateEnv");
 const validEnv = {
   MONGODB_URI: "mongodb+srv://example.invalid/password-manager",
   JWT_SECRET: "a".repeat(32),
-  VAULT_KEY: "a".repeat(64),
   PORT: "7000",
 };
 
@@ -17,7 +16,6 @@ async function runTests() {
     (error) => {
       assert.match(error.message, /MONGODB_URI or MONGO_URI is required/);
       assert.match(error.message, /JWT_SECRET is required/);
-      assert.match(error.message, /VAULT_KEY is required/);
       return true;
     }
   );
@@ -30,17 +28,12 @@ async function runTests() {
   validateEnv({
     MONGO_URI: validEnv.MONGODB_URI,
     JWT_SECRET: validEnv.JWT_SECRET,
-    VAULT_KEY: validEnv.VAULT_KEY,
   });
   console.log("✔ Test 3 Passed: MONGO_URI alias works and malformed URI schemes are rejected.");
 
   assert.throws(
     () => validateEnv({ ...validEnv, JWT_SECRET: "short" }),
     /JWT_SECRET must be at least 32 bytes/
-  );
-  assert.throws(
-    () => validateEnv({ ...validEnv, VAULT_KEY: "not-a-valid-key" }),
-    /VAULT_KEY must be exactly 64 hexadecimal characters/
   );
   assert.throws(
     () => validateEnv({ ...validEnv, PORT: "70000" }),
@@ -80,7 +73,7 @@ async function runTests() {
     }),
     /CLIENT_URL and ADMIN_URL must use different origins/
   );
-  console.log("✔ Test 4 Passed: Invalid secret formats and port values are rejected.");
+  console.log("✔ Test 4 Passed: Invalid JWT secret formats and port values are rejected.");
 
   const secret = "sensitive-test-secret-value";
   assert.throws(

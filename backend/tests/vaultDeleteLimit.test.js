@@ -3,25 +3,6 @@ const mongoose = require("mongoose");
 const User = require("../src/models/user.model");
 const Password = require("../src/models/store.model");
 
-for (const [modulePath, exports] of [
-  [
-    require.resolve("../src/utils/vaultCache"),
-    {
-      cachePassword: async () => {},
-      cacheVaultList: async () => {},
-      getCachedPassword: async () => null,
-      getCachedVaultList: async () => null,
-      invalidateVaultCache: async () => {},
-    },
-  ],
-  [
-    require.resolve("../src/utils/adminUsersCache"),
-    { invalidateAdminUsersCache: async () => {} },
-  ],
-]) {
-  require.cache[modulePath] = { exports };
-}
-
 const { deletePassword } = require("../src/controllers/store.controllers");
 
 async function runTests() {

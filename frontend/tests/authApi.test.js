@@ -15,8 +15,10 @@ import {
   createVaultEntry,
   deleteVaultEntry,
   getVaultEntries,
-  revealVaultEntry,
+  createVaultKey,
+  getVaultKey,
   updateVaultEntry,
+  updateVaultKey,
 } from '../src/features/vault/api/vaultApi.js'
 
 const createResponse = ({
@@ -118,16 +120,29 @@ test('session, account, and vault operations use their protected API routes', as
       newPassword: 'NextPass!word',
     })
     await deleteAccount({ currentPassword: 'current' })
+    await getVaultKey()
     await getVaultEntries()
-    await getVaultEntries('example.com & user')
-    await createVaultEntry({
-      website: 'example.com',
-      password: 'stored password',
+    await createVaultKey({
+      formatVersion: 2,
+      kdf: 'PBKDF2-SHA-256',
+      kdfIterations: 600000,
+      salt: 'A'.repeat(22),
+      passphraseWrapper: { ciphertext: 'B'.repeat(64), iv: 'C'.repeat(16) },
+      recoveryWrapper: { ciphertext: 'D'.repeat(64), iv: 'E'.repeat(16) },
+      keyCheck: { ciphertext: 'F'.repeat(58), iv: 'G'.repeat(16) },
     })
-    await revealVaultEntry('entry-123')
+    await updateVaultKey({ keyVersion: 1, formatVersion: 2 })
+    await createVaultEntry({
+      id: 'entry-123',
+      website: 'example.com',
+      ciphertext: 'A'.repeat(64),
+      iv: 'B'.repeat(16),
+      cryptoVersion: 2,
+    })
     await updateVaultEntry('entry-123', {
-      password: 'UpdatedVault!Pass',
-      email: '',
+      ciphertext: 'C'.repeat(64),
+      iv: 'D'.repeat(16),
+      cryptoVersion: 2,
     })
     await deleteVaultEntry('entry-123')
 
@@ -136,10 +151,11 @@ test('session, account, and vault operations use their protected API routes', as
       ['/api/auth/logout', 'POST'],
       ['/api/auth/change-password', 'POST'],
       ['/api/auth/account', 'DELETE'],
+      ['/api/store/key', 'GET'],
       ['/api/store', 'GET'],
-      ['/api/store?search=example.com%20%26%20user', 'GET'],
+      ['/api/store/key', 'POST'],
+      ['/api/store/key', 'PUT'],
       ['/api/store/create', 'POST'],
-      ['/api/store/entry-123/password', 'GET'],
       ['/api/store/entry-123', 'PATCH'],
       ['/api/store/entry-123', 'DELETE'],
     ])
@@ -150,13 +166,19 @@ test('session, account, and vault operations use their protected API routes', as
     assert.deepEqual(JSON.parse(requests[3].options.body), {
       currentPassword: 'current',
     })
-    assert.deepEqual(JSON.parse(requests[6].options.body), {
-      website: 'example.com',
-      password: 'stored password',
-    })
     assert.deepEqual(JSON.parse(requests[8].options.body), {
-      password: 'UpdatedVault!Pass',
-      email: '',
+      id: 'entry-123',
+      website: 'example.com',
+      ciphertext: 'A'.repeat(64),
+      iv: 'B'.repeat(16),
+      cryptoVersion: 2,
+    })
+    assert.equal(JSON.parse(requests[8].options.body).password, undefined)
+    assert.equal(JSON.parse(requests[8].options.body).email, undefined)
+    assert.deepEqual(JSON.parse(requests[9].options.body), {
+      ciphertext: 'C'.repeat(64),
+      iv: 'D'.repeat(16),
+      cryptoVersion: 2,
     })
   } finally {
     globalThis.fetch = originalFetch
@@ -172,7 +194,13 @@ test('vault-limit errors expose only the known machine-readable code', async () 
 
   try {
     await assert.rejects(
-      createVaultEntry({ website: 'example.com', email: 'user@example.com', password: 'secret' }),
+      createVaultEntry({
+        id: 'entry-123',
+        website: 'example.com',
+        ciphertext: 'A'.repeat(64),
+        iv: 'B'.repeat(16),
+        cryptoVersion: 2,
+      }),
       (error) => {
         assert.ok(error instanceof AuthApiError)
         assert.equal(error.code, 'VAULT_LIMIT_REACHED')

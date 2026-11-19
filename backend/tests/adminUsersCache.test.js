@@ -39,6 +39,12 @@ const {
   readAdminUsersCache,
   writeAdminUsersCache,
 } = require("../src/utils/adminUsersCache");
+const {
+  getVaultEntriesCacheKey,
+  invalidateVaultEntriesCache,
+  readVaultEntriesCache,
+  writeVaultEntriesCache,
+} = require("../src/utils/vaultEntriesCache");
 
 async function runTests() {
   const previousUrl = process.env.UPSTASH_REDIS_REST_URL;
@@ -56,7 +62,23 @@ async function runTests() {
     const nextKey = await getAdminUsersCacheKey(1, 10);
     assert.notStrictEqual(nextKey, firstKey);
     assert.strictEqual(await readAdminUsersCache(nextKey), null);
-    console.log("Admin user cache tests passed: 30-second TTL and versioned invalidation.");
+
+    const userId = "vault-cache-user";
+    const vaultResponse = {
+      success: true,
+      count: 1,
+      limit: 10,
+      data: [{ id: "entry-1", ciphertext: "encrypted-payload" }],
+    };
+    const firstVaultKey = await getVaultEntriesCacheKey(userId);
+    await writeVaultEntriesCache(firstVaultKey, vaultResponse);
+    assert.deepStrictEqual(await readVaultEntriesCache(firstVaultKey), vaultResponse);
+
+    await invalidateVaultEntriesCache(userId);
+    const nextVaultKey = await getVaultEntriesCacheKey(userId);
+    assert.notStrictEqual(nextVaultKey, firstVaultKey);
+    assert.strictEqual(await readVaultEntriesCache(nextVaultKey), null);
+    console.log("Admin and vault cache tests passed: 30-second TTL and versioned invalidation.");
   } finally {
     if (previousUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
     else process.env.UPSTASH_REDIS_REST_URL = previousUrl;
