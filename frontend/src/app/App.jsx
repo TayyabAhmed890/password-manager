@@ -6,10 +6,21 @@ import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import CreatePasswordPage from '../features/vault/pages/CreatePasswordPage'
 import PasswordPage from '../features/vault/pages/PasswordPage'
 import VaultLayout from '../features/vault/components/VaultLayout'
+import { VaultProvider } from '../features/vault/components/VaultProvider'
 import VaultToastProvider from '../features/vault/components/VaultToastContext.jsx'
 import { AuthProvider } from './AuthContext.jsx'
 import { GuestOnly, RequireAuth } from './RouteGuards'
 import NotFoundPage from './NotFoundPage'
+import { useAuth } from './useAuth'
+
+const AuthenticatedVault = () => {
+  const { user } = useAuth()
+  return (
+    <VaultProvider key={user.id}>
+      <VaultLayout />
+    </VaultProvider>
+  )
+}
 
 function App() {
   return (
@@ -21,7 +32,7 @@ function App() {
             <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
             <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route element={<RequireAuth><VaultLayout /></RequireAuth>}>
+            <Route element={<RequireAuth><AuthenticatedVault /></RequireAuth>}>
               <Route path="/passwords" element={<PasswordPage />} />
               <Route path="/passwords/create" element={<CreatePasswordPage />} />
             </Route>

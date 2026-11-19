@@ -43,6 +43,66 @@ body {
   }
 }
 
+@keyframes vault-lock-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vault-lock-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+
+  45% {
+    opacity: 0.8;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes vault-lock-icon {
+  0% {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.8);
+  }
+
+  65% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.06);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vault-lock-transition {
+  animation: vault-lock-enter 420ms ease-out both;
+}
+
+.vault-lock-orbit::before {
+  position: absolute;
+  inset: -10px;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: inherit;
+  content: "";
+  animation: vault-lock-ring 620ms ease-out both;
+}
+
+.vault-lock-icon {
+  animation: vault-lock-icon 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 .typewriter-cursor-blink {
   animation: typewriter-cursor-blink 900ms step-end 400ms infinite;
 }
@@ -70,6 +130,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .vault-lock-transition,
+  .vault-lock-orbit::before,
+  .vault-lock-icon {
+    animation: none;
+  }
+
   .vault-add-label {
     animation: none;
   }

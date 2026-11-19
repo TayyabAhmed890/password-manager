@@ -1,12 +1,36 @@
 import { requestApi } from '../../auth/api/authApi.js'
 
-export const getVaultEntries = (search = '') => {
-  const query = search.trim()
-  const path = query
-    ? `/api/store?search=${encodeURIComponent(query)}`
-    : '/api/store'
+const cloneVaultEntries = (result) => {
+  if (!Array.isArray(result.data)) {
+    throw new TypeError('Vault entries response is invalid.')
+  }
 
-  return requestApi(path)
+  return {
+    count: result.count,
+    limit: result.limit,
+    data: result.data.map((entry) => ({
+      id: entry.id,
+      website: entry.website,
+      ciphertext: entry.ciphertext,
+      iv: entry.iv,
+      cryptoVersion: entry.cryptoVersion,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    })),
+  }
+}
+
+export const getVaultKey = () => requestApi('/api/store/key')
+
+export const createVaultKey = (record) =>
+  requestApi('/api/store/key', { method: 'POST', payload: record })
+
+export const updateVaultKey = (record) =>
+  requestApi('/api/store/key', { method: 'PUT', payload: record })
+
+export const getVaultEntries = async () => {
+  const result = await requestApi('/api/store')
+  return cloneVaultEntries(result)
 }
 
 export const createVaultEntry = (entry) =>
@@ -17,9 +41,6 @@ export const updateVaultEntry = (id, details) =>
     method: 'PATCH',
     payload: details,
   })
-
-export const revealVaultEntry = (id) =>
-  requestApi(`/api/store/${encodeURIComponent(id)}/password`)
 
 export const deleteVaultEntry = (id) =>
   requestApi(`/api/store/${encodeURIComponent(id)}`, { method: 'DELETE' })

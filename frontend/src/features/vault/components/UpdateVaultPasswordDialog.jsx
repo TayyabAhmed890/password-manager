@@ -10,10 +10,13 @@ import PasswordStrengthMeter from './PasswordStrengthMeter'
 import WeakPasswordConfirmationDialog from './WeakPasswordConfirmationDialog'
 import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
 import { useVaultToast } from './useVaultToast'
+import { encryptVaultEntry } from '../crypto/vaultCrypto'
+import { useVault } from './useVault'
 
 const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
   const navigate = useNavigate()
-  const { clearAuthenticatedUser } = useAuth()
+  const { clearAuthenticatedUser, user } = useAuth()
+  const { dek, lockVault } = useVault()
   const { showToast } = useVaultToast()
   const [password, setPassword] = useState('')
   const [email, setEmail] = useState(entry.email || '')
@@ -58,14 +61,22 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
     setIsSubmitting(true)
 
     try {
-      const details = {
-        ...(password ? { password } : {}),
-        ...(emailChanged ? { email: nextEmail } : {}),
-      }
+      const nextPassword = password || entry.password
+      const encrypted = await encryptVaultEntry(
+        user.id,
+        entry.id,
+        { email: nextEmail, password: nextPassword },
+        dek
+      )
+      const details = { ...encrypted }
       const result = await updateVaultEntry(entry.id, details)
-      onUpdated(result.data)
+      onUpdated({
+        ...result.data,
+        decryptedPayload: { email: nextEmail, password: nextPassword },
+      })
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
+        await lockVault()
         clearAuthenticatedUser()
         navigate('/login', { replace: true })
         return

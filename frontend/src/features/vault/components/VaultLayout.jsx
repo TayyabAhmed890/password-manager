@@ -4,6 +4,7 @@ import {
   ChevronDown,
   CirclePlus,
   List,
+  LockKeyhole,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -21,6 +22,7 @@ import { AuthApiError, getAuthErrorMessage, logoutAccount } from '../../auth/api
 import { getDisplayName } from '../../auth/utils/displayName'
 import AccountSettingsDialog from './AccountSettingsDialog'
 import { useVaultToast } from './useVaultToast.js'
+import { useVault } from './useVault'
 
 const navItems = [
   { to: '/passwords', label: 'Vault', icon: List, end: true },
@@ -30,6 +32,7 @@ const navItems = [
 const VaultLayout = () => {
   const navigate = useNavigate()
   const { user, clearAuthenticatedUser } = useAuth()
+  const { lockVault } = useVault()
   const themeKey = user?.id ? `keynest-vault-theme-${user.id}` : null;
   const { showToast } = useVaultToast()
   const [isProfileOpen, setIsProfileOpen] = useState(false)
@@ -85,6 +88,7 @@ const VaultLayout = () => {
     setIsLoggingOut(true)
     setLogoutError('')
     try {
+      await lockVault()
       await logoutAccount()
       setIsLogoutDialogOpen(false)
       clearAuthenticatedUser()
@@ -228,6 +232,15 @@ const VaultLayout = () => {
                 onClick={() => setIsMobileNavOpen((open) => !open)}
               >
                 {isMobileNavOpen ? <X size={19} /> : <Menu size={19} />}
+              </button>
+              <button
+                type="button"
+                onClick={lockVault}
+                aria-label="Lock vault"
+                title="Lock vault"
+                className="flex size-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition hover:bg-neutral-50 hover:text-neutral-950"
+              >
+                <LockKeyhole size={17} aria-hidden="true" />
               </button>
               <button
                 type="button"

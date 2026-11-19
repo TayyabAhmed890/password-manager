@@ -1,50 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Edit3, Eye, EyeOff, LoaderCircle, LockKeyhole, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, Edit3, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
 import { useAuth } from '../../../app/useAuth'
-import { deleteVaultEntry, getVaultEntries, revealVaultEntry } from '../api/vaultApi'
+import { deleteVaultEntry, getVaultEntries } from '../api/vaultApi'
 import UpdateVaultPasswordDialog from '../components/UpdateVaultPasswordDialog'
 import { useVaultToast } from '../components/useVaultToast'
+import { decryptVaultEntry, getVaultEntryIndicators } from '../crypto/vaultCrypto'
+import { filterVaultEntries } from '../utils/vaultEntryFilters'
+import { getPasswordStrength } from '../utils/passwordStrength'
+import { useVault } from '../components/useVault'
 
 const MAX_VAULT_ENTRIES = 10
-
-const PasswordStrengthWarning = ({ entry, isOpen, onOpen, onBlur, placement }) => {
-  const isDesktop = placement === 'desktop'
-  const tooltipId = `password-strength-warning-${entry.id}-${placement}`
-
-  return (
-    <span
-      className={`group relative ${isDesktop ? 'hidden shrink-0 sm:flex' : 'shrink-0 sm:hidden'}`}
-      data-password-strength-warning
-      data-entry-id={entry.id}
-      onFocus={() => onOpen(entry.id)}
-      onBlur={onBlur}
-    >
-      <button
-        type="button"
-        aria-label="Weak password. Use 8 or more characters, uppercase, a number, and a special character."
-        aria-describedby={tooltipId}
-        aria-expanded={isOpen}
-        onClick={() => onOpen(entry.id)}
-        className="inline-flex size-8 touch-manipulation items-center justify-center rounded-full text-amber-700 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-      >
-        <TriangleAlert size={17} aria-hidden="true" />
-      </button>
-      <span
-        id={tooltipId}
-        role="tooltip"
-        className={`absolute ${
-          isDesktop ? 'bottom-full right-0 mb-2' : 'right-0 top-full mt-2'
-        } z-30 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-200 bg-white p-3 text-xs leading-5 text-neutral-800 shadow-xl ${
-          isOpen ? 'block' : 'hidden group-hover:block group-focus-within:block'
-        }`}
-      >
-        Weak password. Use 8 or more characters, uppercase, a number, and a special character.
-      </span>
-    </span>
-  )
-}
 
 const VaultEntrySkeleton = ({ item }) => {
   const hasEmail = item !== 1
@@ -81,18 +48,20 @@ const VaultEntrySkeleton = ({ item }) => {
 const PasswordPage = () => {
   const location = useLocation()
   const navigate = useNavigate()
-  const { clearAuthenticatedUser } = useAuth()
+  const { clearAuthenticatedUser, user } = useAuth()
+  const { dek, lockVault } = useVault()
   const { showToast } = useVaultToast()
   const [entries, setEntries] = useState([])
   const [vaultCount, setVaultCount] = useState(null)
   const [maxEntries, setMaxEntries] = useState(MAX_VAULT_ENTRIES)
-  const [searchText, setSearchText] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [emailFilter, setEmailFilter] = useState('all')
-  const [isSearching, setIsSearching] = useState(false)
   const [refreshVersion, setRefreshVersion] = useState(0)
-  const [revealedPasswords, setRevealedPasswords] = useState({})
+  const [decryptedEntries, setDecryptedEntries] = useState({})
+  const [entryIndicators, setEntryIndicators] = useState({})
+  const [indicatorErrors, setIndicatorErrors] = useState({})
   const [visiblePasswords, setVisiblePasswords] = useState({})
+  const [weakPasswordTipId, setWeakPasswordTipId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [revealingId, setRevealingId] = useState('')
@@ -100,14 +69,13 @@ const PasswordPage = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState('')
   const [mobileDeleteEntry, setMobileDeleteEntry] = useState(null)
   const [editingEntry, setEditingEntry] = useState(null)
-  const [strengthNoticeId, setStrengthNoticeId] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [showSecretAddLabel, setShowSecretAddLabel] = useState(false)
-  const visibleEntries = entries.filter((entry) => {
-    if (emailFilter === 'with') return Boolean(entry.email?.trim())
-    if (emailFilter === 'without') return !entry.email?.trim()
-    return true
-  })
+  const visibleEntries = useMemo(
+    () => filterVaultEntries(entries, entryIndicators, searchTerm, emailFilter),
+    [emailFilter, entries, entryIndicators, searchTerm]
+  )
+  const hasActiveFilters = Boolean(searchTerm.trim()) || emailFilter !== 'all'
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -117,31 +85,43 @@ const PasswordPage = () => {
     return () => window.clearInterval(interval)
   }, [])
 
-  const handleExpiredSession = useCallback((error) => {
+  const handleExpiredSession = useCallback(async (error) => {
     if (error instanceof AuthApiError && error.status === 401) {
+      await lockVault()
       clearAuthenticatedUser()
       navigate('/login', { replace: true })
       return true
     }
 
     return false
-  }, [clearAuthenticatedUser, navigate])
+  }, [clearAuthenticatedUser, lockVault, navigate])
 
   useEffect(() => {
     let active = true
 
     const fetchEntries = async () => {
       try {
-        const result = await getVaultEntries(searchTerm)
+        const result = await getVaultEntries()
+        const indicatorResults = await Promise.all(result.data.map(async (entry) => {
+          try {
+            return [entry.id, await getVaultEntryIndicators(user.id, entry, dek)]
+          } catch {
+            return [entry.id, null]
+          }
+        }))
         if (active) {
           setErrorMessage('')
           setEntries(result.data)
-          setVaultCount(result.vault?.currentCount ?? result.data.length)
-          setMaxEntries(result.vault?.maxEntries ?? MAX_VAULT_ENTRIES)
+          setEntryIndicators(Object.fromEntries(indicatorResults.filter(([, indicators]) => indicators)))
+          setIndicatorErrors(Object.fromEntries(indicatorResults.filter(([, indicators]) => !indicators).map(([id]) => [id, true])))
+          setDecryptedEntries({})
+          setVisiblePasswords({})
+          setVaultCount(result.count ?? result.data.length)
+          setMaxEntries(result.limit ?? MAX_VAULT_ENTRIES)
         }
       } catch (error) {
         if (!active) return
-        if (handleExpiredSession(error)) return
+        if (await handleExpiredSession(error)) return
         const message = getAuthErrorMessage(
           error,
           'We could not load your vault. Please try again.',
@@ -152,7 +132,6 @@ const PasswordPage = () => {
       } finally {
         if (active) {
           setIsLoading(false)
-          setIsSearching(false)
           setIsRefreshing(false)
         }
       }
@@ -162,15 +141,7 @@ const PasswordPage = () => {
     return () => {
       active = false
     }
-  }, [handleExpiredSession, searchTerm, refreshVersion, showToast])
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      setSearchTerm(searchText.trim())
-    }, 300)
-
-    return () => window.clearTimeout(timeoutId)
-  }, [searchText])
+  }, [dek, handleExpiredSession, refreshVersion, showToast, user.id])
 
   useEffect(() => {
     if (location.state?.notice) {
@@ -179,36 +150,18 @@ const PasswordPage = () => {
     }
   }, [location.pathname, location.state, navigate, showToast])
 
-  useEffect(() => {
-    if (!strengthNoticeId) return undefined
-
-    const closeOnOutsideClick = (event) => {
-      const warning = event.target?.closest?.('[data-password-strength-warning]')
-      if (warning?.getAttribute('data-entry-id') === strengthNoticeId) return
-      setStrengthNoticeId('')
-    }
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') {
-        setStrengthNoticeId('')
-        document.activeElement?.blur?.()
-      }
-    }
-
-    document.addEventListener('pointerdown', closeOnOutsideClick)
-    window.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOnOutsideClick)
-      window.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [strengthNoticeId])
-
   const toggleReveal = async (entry) => {
     if (visiblePasswords[entry.id]) {
       setVisiblePasswords((visible) => ({ ...visible, [entry.id]: false }))
+      setDecryptedEntries((current) => {
+        const next = { ...current }
+        delete next[entry.id]
+        return next
+      })
       return
     }
 
-    if (revealedPasswords[entry.id] !== undefined) {
+    if (decryptedEntries[entry.id] !== undefined) {
       setVisiblePasswords((visible) => ({ ...visible, [entry.id]: true }))
       return
     }
@@ -216,17 +169,31 @@ const PasswordPage = () => {
     setRevealingId(entry.id)
     setErrorMessage('')
     try {
-      const result = await revealVaultEntry(entry.id)
-      setRevealedPasswords((passwords) => ({
+      const payload = await decryptVaultEntry(user.id, entry, dek)
+      setDecryptedEntries((passwords) => ({
         ...passwords,
-        [entry.id]: result.data.password,
+        [entry.id]: payload,
       }))
+      setEntryIndicators((indicators) => ({
+        ...indicators,
+        [entry.id]: {
+          passwordLength: Array.from(payload.password).length,
+          isWeakPassword: getPasswordStrength(payload.password) === 'weak',
+          hasEmail: Boolean(payload.email?.trim()),
+        },
+      }))
+      setIndicatorErrors((errors) => {
+        if (!(entry.id in errors)) return errors
+        const next = { ...errors }
+        delete next[entry.id]
+        return next
+      })
       setVisiblePasswords((visible) => ({ ...visible, [entry.id]: true }))
     } catch (error) {
-      if (handleExpiredSession(error)) return
+      if (await handleExpiredSession(error)) return
       const message = getAuthErrorMessage(
         error,
-        'We could not reveal this password. Please try again.',
+        'We could not decrypt this entry in your browser. The saved ciphertext was not changed.',
         { 404: 'This password entry is no longer available.' }
       )
       setErrorMessage(message)
@@ -242,9 +209,8 @@ const PasswordPage = () => {
     try {
       await deleteVaultEntry(id)
       setEntries((currentEntries) => currentEntries.filter((entry) => entry.id !== id))
-      setStrengthNoticeId('')
       setVaultCount((count) => count === null ? count : Math.max(0, count - 1))
-      setRevealedPasswords((passwords) => {
+      setDecryptedEntries((passwords) => {
         if (!(id in passwords)) return passwords
         const next = { ...passwords }
         delete next[id]
@@ -260,7 +226,7 @@ const PasswordPage = () => {
       setMobileDeleteEntry(null)
       showToast('Password removed from your vault.')
     } catch (error) {
-      if (handleExpiredSession(error)) return
+      if (await handleExpiredSession(error)) return
       const message = getAuthErrorMessage(
         error,
         'We could not delete this password. Please try again.',
@@ -283,13 +249,26 @@ const PasswordPage = () => {
   }
 
   const handlePasswordUpdated = (updatedEntry) => {
+    const { decryptedPayload, ...metadata } = updatedEntry
     setEntries((currentEntries) => currentEntries.map((entry) =>
-      entry.id === updatedEntry.id ? { ...entry, ...updatedEntry } : entry
+      entry.id === metadata.id ? { ...entry, ...metadata } : entry
     ))
-    setRevealedPasswords((passwords) => {
-      if (!(editingEntry.id in passwords)) return passwords
-      const next = { ...passwords }
-      delete next[editingEntry.id]
+    setDecryptedEntries((entriesById) => ({
+      ...entriesById,
+      [metadata.id]: decryptedPayload,
+    }))
+    setEntryIndicators((indicators) => ({
+      ...indicators,
+      [metadata.id]: {
+        passwordLength: Array.from(decryptedPayload.password).length,
+        isWeakPassword: getPasswordStrength(decryptedPayload.password) === 'weak',
+        hasEmail: Boolean(decryptedPayload.email?.trim()),
+      },
+    }))
+    setIndicatorErrors((errors) => {
+      if (!(metadata.id in errors)) return errors
+      const next = { ...errors }
+      delete next[metadata.id]
       return next
     })
     setVisiblePasswords((visible) => {
@@ -298,9 +277,21 @@ const PasswordPage = () => {
       delete next[editingEntry.id]
       return next
     })
-    setStrengthNoticeId('')
     setEditingEntry(null)
     showToast('Saved password updated.')
+  }
+
+  const openUpdateDialog = async (entry) => {
+    setErrorMessage('')
+    try {
+      const payload = decryptedEntries[entry.id] ||
+        await decryptVaultEntry(user.id, entry, dek)
+      setEditingEntry({ ...entry, ...payload })
+    } catch {
+      const message = 'We could not decrypt this entry in your browser. The saved ciphertext was not changed.'
+      setErrorMessage(message)
+      showToast(message, 'error')
+    }
   }
 
   return (
@@ -366,11 +357,9 @@ const PasswordPage = () => {
             </h2>
             {!isLoading && (
               <span className="shrink-0 whitespace-nowrap rounded-full bg-neutral-100 px-2 py-1 text-[11px] font-bold text-neutral-600 font-jakarta sm:px-2.5 sm:text-xs">
-                {searchTerm
+                {hasActiveFilters
                   ? `${visibleEntries.length} of ${vaultCount ?? entries.length} matches`
-                  : emailFilter !== 'all'
-                    ? `${visibleEntries.length} of ${vaultCount ?? entries.length} saved`
-                    : `${vaultCount ?? entries.length}/${maxEntries} saved`}
+                  : `${vaultCount ?? entries.length}/${maxEntries} saved`}
               </span>
             )}
           </div>
@@ -403,35 +392,29 @@ const PasswordPage = () => {
               <Search size={17} className="shrink-0 text-neutral-400" aria-hidden="true" />
               <input
                 type="search"
-                value={searchText}
-                onChange={(event) => {
-                  const nextSearch = event.target.value
-                  if (nextSearch.trim() === searchTerm) setIsSearching(false)
-                  else setIsSearching(true)
-                  setSearchText(nextSearch)
-                }}
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
                 maxLength={100}
-                placeholder="Search website or email"
-                aria-label="Search saved passwords by website or email"
+                placeholder="Search entry names"
+                aria-label="Search saved passwords by entry name"
                 className="min-w-0 flex-1 bg-transparent py-2 text-sm text-neutral-900 outline-none placeholder:text-neutral-400"
               />
-              {isSearching && <LoaderCircle size={16} className="animate-spin text-neutral-400" aria-label="Searching" />}
             </label>
-            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter passwords by email">
+            <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by saved email">
               {[
-                { value: 'all', label: 'All' },
-                { value: 'with', label: 'With email' },
-                { value: 'without', label: 'Without email' },
-              ].map(({ value, label }) => (
+                ['all', 'All'],
+                ['with-email', 'With email'],
+                ['without-email', 'Without email'],
+              ].map(([filter, label]) => (
                 <button
-                  key={value}
+                  key={filter}
                   type="button"
-                  aria-pressed={emailFilter === value}
-                  onClick={() => setEmailFilter(value)}
-                  className={`min-h-9 rounded-lg border px-3 text-xs font-semibold font-rope transition ${
-                    emailFilter === value
-                      ? 'border-neutral-950 bg-neutral-950 text-white hover:bg-neutral-700'
-                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                  onClick={() => setEmailFilter(filter)}
+                  aria-pressed={emailFilter === filter}
+                  className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition ${
+                    emailFilter === filter
+                      ? 'border-neutral-950 bg-neutral-950 text-white'
+                      : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 hover:text-neutral-950'
                   }`}
                 >
                   {label}
@@ -445,11 +428,6 @@ const PasswordPage = () => {
               <span className="size-4 animate-pulse rounded bg-neutral-100" />
               <span className="h-4 w-40 animate-pulse rounded bg-neutral-100" />
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <span className="h-9 w-12 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
-              <span className="h-9 w-20 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
-              <span className="h-9 w-24 animate-pulse rounded-lg border border-neutral-200 bg-neutral-100" />
-            </div>
           </div>
         ) : null}
 
@@ -457,13 +435,6 @@ const PasswordPage = () => {
           <div className="mt-5 space-y-3" role="status" aria-label="Loading saved logins">
             <span className="sr-only">Loading your saved logins…</span>
             {[0, 1, 2].map((item) => (
-              <VaultEntrySkeleton key={item} item={item} />
-            ))}
-          </div>
-        ) : isSearching ? (
-          <div className="mt-5 space-y-3" role="status" aria-label="Loading saved logins">
-            <span className="sr-only">Loading saved logins</span>
-            {[0, 1].map((item) => (
               <VaultEntrySkeleton key={item} item={item} />
             ))}
           </div>
@@ -482,29 +453,15 @@ const PasswordPage = () => {
               {isRefreshing ? 'Trying again…' : 'Try again'}
             </button>
           </div>
-        ) : visibleEntries.length === 0 && (searchTerm || emailFilter !== 'all') && vaultCount > 0 ? (
+        ) : visibleEntries.length === 0 && hasActiveFilters && vaultCount > 0 ? (
           <div className="mt-5 flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-white px-5 text-center font-space">
             <Search size={20} className="text-neutral-400" aria-hidden="true" />
-            <h3 className="mt-3 text-base font-semibold text-neutral-950">
-              {searchTerm
-                ? 'No matching logins'
-                : emailFilter === 'with'
-                  ? 'No logins with email'
-                  : 'No logins without email'}
-            </h3>
-            <p className="mt-2 text-sm leading-6 text-neutral-500 font-sans">
-              {searchTerm
-                ? 'Try a different website or email search.'
-                : 'Try a different email filter to see more saved logins.'}
-            </p>
+            <h3 className="mt-3 text-base font-semibold text-neutral-950">No matching entries</h3>
             <button
               type="button"
               onClick={() => {
-                const isClearingServerSearch = Boolean(searchTerm)
-                setSearchText('')
                 setSearchTerm('')
                 setEmailFilter('all')
-                setIsSearching(isClearingServerSearch)
               }}
               className="mt-4 min-h-10 rounded-xl border border-neutral-300 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
             >
@@ -556,33 +513,31 @@ const PasswordPage = () => {
                       >
                         {entry.website}
                       </h3>
-                      {entry.passwordStrength === 'weak' && (
-                        <PasswordStrengthWarning
-                          entry={entry}
-                          placement="mobile"
-                          isOpen={strengthNoticeId === entry.id}
-                          onOpen={setStrengthNoticeId}
-                          onBlur={(event) => {
-                            if (!event.currentTarget.contains(event.relatedTarget)) {
-                              setStrengthNoticeId((current) => current === entry.id ? '' : current)
-                            }
-                          }}
-                        />
+                      {indicatorErrors[entry.id] && (
+                        <span title="Email filter and password indicators are unavailable. Reveal to retry." className="shrink-0 text-xs font-medium text-red-700">
+                          Details unavailable
+                        </span>
                       )}
                     </div>
-                    {entry.email && (
+                    {decryptedEntries[entry.id]?.email && (
                       <p
-                        title={entry.email}
+                        title={decryptedEntries[entry.id].email}
                         className="mt-1 h-5 truncate text-sm font-medium leading-5 text-neutral-600 font-rope"
                       >
-                        {entry.email}
+                        {decryptedEntries[entry.id].email}
+                      </p>
+                    )}
+                    {!decryptedEntries[entry.id]?.email && entryIndicators[entry.id]?.hasEmail && (
+                      <p className="mt-1 inline-flex h-5 items-center gap-1 text-xs font-medium leading-5 text-neutral-500 font-space">
+                        <Mail size={14} aria-hidden="true" />
+                        Email saved
                       </p>
                     )}
                   </div>
                   <div
                     key={visiblePasswords[entry.id] ? 'revealed' : 'hidden'}
                     className={`vault-password-reveal relative col-span-2 row-start-2 flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${
-                      entry.email ? 'sm:mt-4' : 'sm:mt-2'
+                      entryIndicators[entry.id]?.hasEmail ? 'sm:mt-4' : 'sm:mt-2'
                     }`}
                   >
                     <p
@@ -590,27 +545,40 @@ const PasswordPage = () => {
                       className="max-h-6 min-w-0 flex-1 overflow-y-auto break-all font-jakarta font-medium text-sm leading-6 text-neutral-700"
                     >
                       {visiblePasswords[entry.id]
-                        ? revealedPasswords[entry.id]
-                        : '•'.repeat(Number.isInteger(entry.passwordLength) ? entry.passwordLength : 0)}
+                        ? decryptedEntries[entry.id]?.password
+                        : '•'.repeat(entryIndicators[entry.id]?.passwordLength ?? 10)}
                     </p>
-                    {entry.passwordStrength === 'weak' && (
-                      <PasswordStrengthWarning
-                        entry={entry}
-                        placement="desktop"
-                        isOpen={strengthNoticeId === entry.id}
-                        onOpen={setStrengthNoticeId}
-                        onBlur={(event) => {
-                          if (!event.currentTarget.contains(event.relatedTarget)) {
-                            setStrengthNoticeId((current) => current === entry.id ? '' : current)
-                          }
+                    {entryIndicators[entry.id]?.isWeakPassword && (
+                      <button
+                        type="button"
+                        aria-label={`Weak password guidance for ${entry.website}`}
+                        aria-expanded={weakPasswordTipId === entry.id}
+                        aria-controls={`weak-password-guidance-${entry.id}`}
+                        onClick={() => setWeakPasswordTipId((currentId) =>
+                          currentId === entry.id ? '' : entry.id
+                        )}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') setWeakPasswordTipId('')
                         }}
-                      />
+                        className="group relative inline-flex size-7 shrink-0 items-center justify-center text-amber-700 outline-none hover:text-amber-900 focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2"
+                      >
+                        <AlertTriangle size={15} aria-hidden="true" />
+                        <span
+                          id={`weak-password-guidance-${entry.id}`}
+                          role="tooltip"
+                          className={`pointer-events-none absolute bottom-full right-0 z-20 mb-2 w-max max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs font-medium leading-5 text-white shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 ${
+                            weakPasswordTipId === entry.id ? 'visible opacity-100' : 'invisible opacity-0'
+                          }`}
+                        >
+                          Weak password
+                        </span>
+                      </button>
                     )}
                   </div>
                   <div className="col-span-2 row-start-3 grid min-h-10 w-full grid-cols-3 gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-2 sm:flex sm:w-auto sm:flex-nowrap sm:self-end">
                     <button
                       type="button"
-                      onClick={() => setEditingEntry(entry)}
+                      onClick={() => openUpdateDialog(entry)}
                       aria-label={`Update password for ${entry.website}`}
                       className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-950 bg-neutral-950 px-0 text-xs font-semibold text-white transition hover:bg-neutral-700 sm:min-h-10 sm:w-auto sm:border-neutral-200 sm:bg-transparent sm:px-3 sm:text-neutral-700 sm:hover:bg-neutral-50"
                     >

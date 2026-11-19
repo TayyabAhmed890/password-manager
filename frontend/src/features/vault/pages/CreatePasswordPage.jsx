@@ -5,15 +5,18 @@ import PasswordField from '../../auth/components/PasswordField'
 import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
 import { isValidEmail } from '../../auth/utils/authValidation'
 import { createVaultEntry, getVaultEntries } from '../api/vaultApi'
+import { createVaultEntryId, encryptVaultEntry } from '../crypto/vaultCrypto'
 import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter'
 import WeakPasswordConfirmationDialog from '../components/WeakPasswordConfirmationDialog'
 import { useAuth } from '../../../app/useAuth'
 import { useVaultToast } from '../components/useVaultToast'
+import { useVault } from '../components/useVault'
 
 const CreatePasswordPage = () => {
   const navigate = useNavigate()
-  const { clearAuthenticatedUser } = useAuth()
+  const { clearAuthenticatedUser, user } = useAuth()
+  const { dek, lockVault } = useVault()
   const { showToast } = useVaultToast()
   const [website, setWebsite] = useState('')
   const [email, setEmail] = useState('')
@@ -78,12 +81,13 @@ const CreatePasswordPage = () => {
     getVaultEntries()
       .then((result) => {
         if (!active) return
-        setVaultCount(result.vault?.currentCount ?? result.data.length)
-        setMaxEntries(result.vault?.maxEntries ?? 10)
+        setVaultCount(result.count ?? result.data.length)
+        setMaxEntries(result.limit ?? 10)
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (!active) return
         if (error instanceof AuthApiError && error.status === 401) {
+          await lockVault()
           clearAuthenticatedUser()
           navigate('/login', { replace: true })
           return
@@ -97,7 +101,7 @@ const CreatePasswordPage = () => {
     return () => {
       active = false
     }
-  }, [clearAuthenticatedUser, navigate])
+  }, [clearAuthenticatedUser, lockVault, navigate, user.id])
 
   const savePassword = async (allowWeakPassword = false) => {
     if (isSubmitting) return
@@ -133,10 +137,20 @@ const CreatePasswordPage = () => {
     setShowWeakPasswordWarning(false)
     setIsSubmitting(true)
     try {
+      const id = createVaultEntryId()
+      const encrypted = await encryptVaultEntry(
+        user.id,
+        id,
+        {
+          ...(isEmailEnabled && email.trim() ? { email: email.trim() } : {}),
+          password,
+        },
+        dek
+      )
       await createVaultEntry({
+        id,
         website: website.trim(),
-        ...(isEmailEnabled && email.trim() ? { email: email.trim() } : {}),
-        password,
+        ...encrypted,
       })
       navigate('/passwords', {
         replace: true,
@@ -144,6 +158,7 @@ const CreatePasswordPage = () => {
       })
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
+        await lockVault()
         clearAuthenticatedUser()
         navigate('/login', { replace: true })
         return
@@ -340,7 +355,7 @@ const CreatePasswordPage = () => {
         <PasswordStrengthMeter password={password} />
 
         <p className="font-sans rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs leading-5 text-neutral-600">
-          Your saved password is encrypted before it is stored. 
+          Your password is encrypted in your browser before it is sent to the server.
         </p>
 
         {errorMessage && (

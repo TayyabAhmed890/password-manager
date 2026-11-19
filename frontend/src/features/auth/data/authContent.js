@@ -109,10 +109,11 @@ export const registerContent = {
   recoveryTitle: 'Save your recovery code',
   successMessage: 'Your account has been created successfully.',
   recoveryDescription:
-    'This code is shown only once. Save it somewhere secure. You will need it if you forget your password.',
+    'This code is shown only once. Save it securely for account recovery. It is separate from your vault recovery key.',
   recoveryCopy: 'Copy code',
   recoveryCopied: 'Copied',
   recoveryDownload: 'Download .txt',
+  accountRecoveryDownload: 'Download account code .txt',
   recoveryDownloaded: 'Downloaded',
   recoveryContinue: 'I saved my code. Continue to log in',
   recoveryCopyError: 'Could not copy the code. Select and copy it manually.',

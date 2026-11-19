@@ -60,7 +60,7 @@ const RegisterPage = () => {
     try {
       const result = await registerAccount({ name: name.trim(), email: email.trim(), password })
 
-      if (!result.recoveryCode) {
+      if (!result.recoveryCode || !result.user?.id) {
         setPassword('')
         setRecoveryCodeMissing(true)
         return
@@ -91,6 +91,7 @@ const RegisterPage = () => {
           description={registerContent.recoveryDescription}
           continueLabel={registerContent.recoveryContinue}
           successMessage={registerContent.successMessage}
+          downloadLabel={registerContent.accountRecoveryDownload}
         />
       ) : recoveryCodeMissing ? (
         <div>

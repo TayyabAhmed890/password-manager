@@ -10,6 +10,7 @@ const OneTimeRecoveryCode = ({
   continueLabel,
   successMessage,
   onContinue,
+  downloadLabel = registerContent.recoveryDownload,
 }) => {
   const [isCopied, setIsCopied] = useState(false)
   const [isDownloaded, setIsDownloaded] = useState(false)
@@ -103,7 +104,7 @@ const OneTimeRecoveryCode = ({
           ) : (
             <Download size={17} aria-hidden="true" />
           )}
-          {isDownloaded ? registerContent.recoveryDownloaded : registerContent.recoveryDownload}
+          {isDownloaded ? registerContent.recoveryDownloaded : downloadLabel}
         </button>
       </div>
 

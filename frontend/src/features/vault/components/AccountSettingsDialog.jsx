@@ -10,6 +10,7 @@ import {
   getAuthErrorMessage,
 } from '../../auth/api/authApi'
 import { getPasswordValidationError, passwordsMatch } from '../../auth/utils/authValidation'
+import { useVault } from './useVault'
 
 const passwordMessages = {
   required: 'Password is required.',
@@ -22,6 +23,7 @@ const passwordMessages = {
 const AccountSettingsDialog = ({ mode, onClose }) => {
   const navigate = useNavigate()
   const { clearAuthenticatedUser } = useAuth()
+  const { lockVault } = useVault()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -31,7 +33,8 @@ const AccountSettingsDialog = ({ mode, onClose }) => {
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const finishPasswordChange = () => {
+  const finishPasswordChange = async () => {
+    await lockVault()
     clearAuthenticatedUser()
     navigate('/login', { replace: true })
   }
@@ -96,6 +99,7 @@ const AccountSettingsDialog = ({ mode, onClose }) => {
     setIsSubmitting(true)
     try {
       await deleteAccount({ currentPassword })
+      await lockVault()
       clearAuthenticatedUser()
       navigate('/', { replace: true })
     } catch (error) {
