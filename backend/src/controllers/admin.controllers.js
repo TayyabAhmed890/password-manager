@@ -8,6 +8,8 @@ const {
   readAdminUsersCache,
   writeAdminUsersCache,
 } = require("../utils/adminUsersCache");
+const logDataSource = require("../utils/dataSourceLogger");
+const { invalidateVaultEntriesCache } = require("../utils/vaultEntriesCache");
 
 // GET /api/admin/users
 // Return a paginated list of users with each user's vault count.
@@ -36,6 +38,7 @@ const getAllUsers = async (req, res) => {
     const cacheKey = await getAdminUsersCacheKey(page, limit);
     const cachedResponse = await readAdminUsersCache(cacheKey);
     if (cachedResponse) {
+      logDataSource("GET /api/admin/users", "redis-cache");
       res.set("Cache-Control", "no-store");
       return res.status(200).json(cachedResponse);
     }
@@ -99,6 +102,7 @@ const getAllUsers = async (req, res) => {
       },
     };
 
+    logDataSource("GET /api/admin/users", "mongodb");
     await writeAdminUsersCache(cacheKey, response);
     res.set("Cache-Control", "no-store");
     return res.status(200).json(response);
@@ -165,6 +169,7 @@ const deleteUser = async (req, res) => {
         }).session(session);
       });
 
+      await invalidateVaultEntriesCache(id);
       await invalidateAdminUsersCache();
       return res.status(200).json({
         success: true,

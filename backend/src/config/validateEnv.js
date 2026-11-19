@@ -19,12 +19,6 @@ const validateEnv = (env = process.env) => {
     errors.push("JWT_SECRET must be at least 32 bytes.");
   }
 
-  if (!env.VAULT_KEY) {
-    errors.push("VAULT_KEY is required.");
-  } else if (!/^[a-fA-F0-9]{64}$/.test(env.VAULT_KEY)) {
-    errors.push("VAULT_KEY must be exactly 64 hexadecimal characters.");
-  }
-
   if (env.PORT !== undefined) {
     const port = Number(env.PORT);
 

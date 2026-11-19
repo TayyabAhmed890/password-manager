@@ -48,10 +48,10 @@ app.use(
 
 // Parse JSON request bodies.
 //
-// 10kb limit prevents unnecessarily large JSON payloads.
+// Bounded allowance for base64-encoded client-encrypted vault entries.
 app.use(
   express.json({
-    limit: "10kb",
+    limit: "24kb",
   })
 );
 

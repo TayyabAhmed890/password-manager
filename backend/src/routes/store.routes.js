@@ -3,9 +3,11 @@ const express = require("express");
 const {
   createPassword,
   getPasswords,
-  revealPassword,
   deletePassword,
   updatePassword,
+  createVaultKey,
+  getVaultKey,
+  updateVaultKey,
 } = require("../controllers/store.controllers");
 
 const protect = require(
@@ -21,12 +23,6 @@ router.use((req, res, next) => {
   next();
 });
 
-const revealRateLimit = createRateLimit({
-  name: "vault-reveal",
-  limit: 30,
-  window: "1 m",
-  identifier: (req) => req.user.id,
-});
 const createRateLimitByUser = createRateLimit({
   name: "vault-create",
   limit: 10,
@@ -39,6 +35,24 @@ const updateRateLimitByUser = createRateLimit({
   window: "1 m",
   identifier: (req) => req.user.id,
 });
+const vaultKeyWriteRateLimit = createRateLimit({
+  name: "vault-key-write",
+  limit: 5,
+  window: "1 m",
+  identifier: (req) => req.user.id,
+});
+const vaultReadRateLimit = createRateLimit({
+  name: "vault-read",
+  limit: 120,
+  window: "1 m",
+  identifier: (req) => req.user.id,
+});
+const vaultDeleteRateLimit = createRateLimit({
+  name: "vault-delete",
+  limit: 20,
+  window: "1 m",
+  identifier: (req) => req.user.id,
+});
 
 
 // GET /api/store
@@ -47,9 +61,36 @@ router.get(
   protect,
   requireUser,
   csrfProtection,
+  vaultReadRateLimit,
   getPasswords
 );
 
+router.get(
+  "/key",
+  protect,
+  requireUser,
+  csrfProtection,
+  vaultReadRateLimit,
+  getVaultKey
+);
+
+router.post(
+  "/key",
+  protect,
+  requireUser,
+  csrfProtection,
+  vaultKeyWriteRateLimit,
+  createVaultKey
+);
+
+router.put(
+  "/key",
+  protect,
+  requireUser,
+  csrfProtection,
+  vaultKeyWriteRateLimit,
+  updateVaultKey
+);
 
 // POST /api/store/create
 router.post(
@@ -61,16 +102,6 @@ router.post(
   createPassword
 );
 
-
-// GET /api/store/:id/password
-router.get(
-  "/:id/password",
-  protect,
-  requireUser,
-  csrfProtection,
-  revealRateLimit,
-  revealPassword
-);
 
 // PATCH /api/store/:id
 router.patch(
@@ -87,6 +118,7 @@ router.delete("/:id",
   protect,
   requireUser,
   csrfProtection,
+  vaultDeleteRateLimit,
   deletePassword
 );
 

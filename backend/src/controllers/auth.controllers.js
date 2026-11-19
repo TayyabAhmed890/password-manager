@@ -1,5 +1,4 @@
 const bcrypt = require("bcryptjs");
-const crypto = require("crypto");
 const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Password = require("../models/store.model");
@@ -7,9 +6,9 @@ const VaultKey = require("../models/vaultKey.model");
 
 const generateToken = require("../utils/token");
 const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
-const { wrapDek } = require("../utils/encryption");
 const { getLoginAudience } = require("../utils/loginAudience");
 const { invalidateAdminUsersCache } = require("../utils/adminUsersCache");
+const { invalidateVaultEntriesCache } = require("../utils/vaultEntriesCache");
 const {
   getPasswordValidationError,
   isValidEmail,
@@ -143,47 +142,12 @@ const register = async (req, res) => {
       12
     );
 
-    const dek = crypto.randomBytes(32);
-    const wrappedDek = wrapDek(dek);
-    dek.fill(0);
-
-    // Keep account and vault-key creation atomic so an account cannot
-    // be registered without its corresponding encryption key.
-    const session = await mongoose.startSession();
-    let user;
-
-    try {
-      await session.withTransaction(async () => {
-        const [createdUser] = await User.create(
-          [{
-            name: cleanName,
-            email: cleanEmail,
-            passwordHash,
-            recoveryCodeHash,
-          }],
-          { session }
-        );
-
-        await VaultKey.create(
-          [{
-            userId: createdUser._id,
-            wrappedDek: wrappedDek.encrypted,
-            iv: wrappedDek.iv,
-            authTag: wrappedDek.authTag,
-            keyVersion: 1,
-          }],
-          { session }
-        );
-
-        user = createdUser;
-      });
-    } finally {
-      await session.endSession();
-    }
-
-    if (!user) {
-      throw new Error("User registration transaction did not complete.");
-    }
+    const user = await User.create({
+      name: cleanName,
+      email: cleanEmail,
+      passwordHash,
+      recoveryCodeHash,
+    });
 
     await invalidateAdminUsersCache();
 
@@ -577,7 +541,7 @@ const forgotPassword = async (req, res, requiredRole) => {
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -687,7 +651,7 @@ const rotateRecoveryCode = async (req, res) => {
         recoveryCodeHash: user.recoveryCodeHash,
       },
       { $set: { recoveryCodeHash } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updatedUser) {
@@ -760,7 +724,7 @@ const changePassword = async (req, res) => {
         $set: { passwordHash, recoveryCodeHash },
         $inc: { tokenVersion: 1 },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updatedUser) {
@@ -817,6 +781,7 @@ const deleteOwnAccount = async (req, res) => {
       await User.deleteOne({ _id: user._id }).session(session);
     });
 
+    await invalidateVaultEntriesCache(req.user.id);
     clearAuthCookie(res);
     return res.status(200).json({
       success: true,

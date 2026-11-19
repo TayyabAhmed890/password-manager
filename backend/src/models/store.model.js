@@ -7,66 +7,38 @@ const passwordSchema = new mongoose.Schema(
       ref: "user",
       required: true,
     },
-
     website: {
       type: String,
       required: true,
       trim: true,
       maxlength: 255,
     },
-
-    email: {
-      type: String,
-      trim: true,
-      lowercase: true,
-      maxlength: 254,
-    },
-    passwordStrength: {
-      type: String,
-      enum: ["weak", "strong"],
-    },
-    passwordStrengthVersion: {
-      type: Number,
-    },
-    passwordLength: {
-      type: Number,
-      min: 0,
-    },
-
-    encryptedPassword: {
+    ciphertext: {
       type: String,
       required: true,
+      maxlength: 20000,
     },
-
     iv: {
       type: String,
       required: true,
+      match: /^[A-Za-z0-9_-]{16}$/,
     },
-
-    authTag: {
-      type: String,
-      required: true,
-    },
-    encryptionVersion: {
+    cryptoVersion: {
       type: Number,
       required: true,
-      default: 1,
+      enum: [2],
+      default: 2,
     },
   },
   {
     timestamps: true,
+    strict: "throw",
   }
 );
 
-// This index also supports userId-only queries through its leading field.
 passwordSchema.index({
   userId: 1,
   createdAt: -1,
 });
 
-const passwordModel = mongoose.model(
-  "password",
-  passwordSchema
-);
-
-module.exports = passwordModel
+module.exports = mongoose.model("password", passwordSchema);
