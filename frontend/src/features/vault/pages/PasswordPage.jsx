@@ -29,9 +29,8 @@ const VaultEntrySkeleton = ({ item }) => {
           {hasEmail && <span className="block h-5 w-3/5 animate-pulse rounded bg-neutral-100" />}
         </div>
         <div
-          className={`col-span-2 row-start-2 flex h-10 min-w-0 items-center rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${
-            hasEmail ? 'sm:mt-4' : 'sm:mt-2'
-          }`}
+          className={`col-span-2 row-start-2 flex h-10 min-w-0 items-center rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${hasEmail ? 'sm:mt-4' : 'sm:mt-2'
+            }`}
         >
           <span className={`h-3 animate-pulse rounded bg-neutral-100 ${hasEmail ? 'w-3/5' : 'w-2/5'}`} />
         </div>
@@ -411,11 +410,10 @@ const PasswordPage = () => {
                   type="button"
                   onClick={() => setEmailFilter(filter)}
                   aria-pressed={emailFilter === filter}
-                  className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition ${
-                    emailFilter === filter
-                      ? 'border-neutral-950 bg-neutral-950 text-white'
-                      : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 hover:text-neutral-950'
-                  }`}
+                  className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition ${emailFilter === filter
+                    ? 'border-neutral-950 bg-neutral-950 text-white'
+                    : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 hover:text-neutral-950'
+                    }`}
                 >
                   {label}
                 </button>
@@ -519,7 +517,7 @@ const PasswordPage = () => {
                         </span>
                       )}
                     </div>
-                    {decryptedEntries[entry.id]?.email && (
+                    {visiblePasswords[entry.id] && decryptedEntries[entry.id]?.email && (
                       <p
                         title={decryptedEntries[entry.id].email}
                         className="mt-1 h-5 truncate text-sm font-medium leading-5 text-neutral-600 font-rope"
@@ -527,7 +525,7 @@ const PasswordPage = () => {
                         {decryptedEntries[entry.id].email}
                       </p>
                     )}
-                    {!decryptedEntries[entry.id]?.email && entryIndicators[entry.id]?.hasEmail && (
+                    {!visiblePasswords[entry.id] && entryIndicators[entry.id]?.hasEmail && (
                       <p className="mt-1 inline-flex h-5 items-center gap-1 text-xs font-medium leading-5 text-neutral-500 font-space">
                         <Mail size={14} aria-hidden="true" />
                         Email saved
@@ -536,9 +534,8 @@ const PasswordPage = () => {
                   </div>
                   <div
                     key={visiblePasswords[entry.id] ? 'revealed' : 'hidden'}
-                    className={`vault-password-reveal relative col-span-2 row-start-2 flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${
-                      entryIndicators[entry.id]?.hasEmail ? 'sm:mt-4' : 'sm:mt-2'
-                    }`}
+                    className={`vault-password-reveal relative col-span-2 row-start-2 flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${entryIndicators[entry.id]?.hasEmail ? 'sm:mt-4' : 'sm:mt-2'
+                      }`}
                   >
                     <p
                       aria-live="polite"
@@ -566,9 +563,8 @@ const PasswordPage = () => {
                         <span
                           id={`weak-password-guidance-${entry.id}`}
                           role="tooltip"
-                          className={`pointer-events-none absolute bottom-full right-0 z-20 mb-2 w-max max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs font-medium leading-5 text-white shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 ${
-                            weakPasswordTipId === entry.id ? 'visible opacity-100' : 'invisible opacity-0'
-                          }`}
+                          className={`pointer-events-none absolute bottom-full right-0 z-20 mb-2 w-max max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs font-medium leading-5 text-white shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 ${weakPasswordTipId === entry.id ? 'visible opacity-100' : 'invisible opacity-0'
+                            }`}
                         >
                           Weak password
                         </span>
