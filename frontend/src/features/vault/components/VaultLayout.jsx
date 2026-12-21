@@ -224,7 +224,7 @@ const VaultLayout = () => {
             </div>
 
             <div className="flex items-center gap-2 font-rope font-semibold">
-              <button
+              {/* <button
                 type="button"
                 className="flex size-10 items-center justify-center rounded-xl text-neutral-700 lg:hidden"
                 aria-label={isMobileNavOpen ? 'Close navigation' : 'Open navigation'}
@@ -232,7 +232,7 @@ const VaultLayout = () => {
                 onClick={() => setIsMobileNavOpen((open) => !open)}
               >
                 {isMobileNavOpen ? <X size={19} /> : <Menu size={19} />}
-              </button>
+              </button> */}
               <button
                 type="button"
                 onClick={lockVault}
