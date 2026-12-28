@@ -21,6 +21,8 @@ import {
   removeTrustedVaultKey,
   storeTrustedVaultKey,
 } from '../crypto/vaultKeyStorage'
+import { clearActivity, isIdleExpired, markActivity } from '../utils/idleLock'
+import { useIdleLock } from './useIdleLock'
 import { VaultContext } from './vaultContext'
 
 const VaultLoading = () => (
@@ -244,7 +246,12 @@ export const VaultProvider = ({ children }) => {
     if (!result.data) return { status: 'setup', keyRecord: null, dek: null, warning: '', remembered: false }
 
     try {
-      const trustedKey = await getTrustedVaultKey(user.id)
+      let trustedKey = await getTrustedVaultKey(user.id)
+      // A key left behind by a closed tab must not outlive the idle limit.
+      if (trustedKey && isIdleExpired(user.id)) {
+        await removeTrustedVaultKey(user.id)
+        trustedKey = null
+      }
       if (trustedKey) {
         let isValidKey = false
         try {
@@ -323,6 +330,7 @@ export const VaultProvider = ({ children }) => {
       throw new Error('Vault key verification failed.')
     }
 
+    markActivity(user.id)
     setKeyRecord(nextRecord)
     setDek(key)
     setStatus('unlocked')
@@ -337,6 +345,7 @@ export const VaultProvider = ({ children }) => {
   }, [keyRecord, user.id])
 
   const lockVault = useCallback(async () => {
+    clearActivity(user.id)
     setDek(null)
     setStatus('locked')
     setIsLockAnimationVisible(true)
@@ -357,7 +366,20 @@ export const VaultProvider = ({ children }) => {
   }, [isRememberedOnDevice, showToast, user.id])
   const finishLockAnimation = useCallback(() => setIsLockAnimationVisible(false), [])
 
+  // Used when signing out: removes the device key without showing the lock screen.
+  const forgetVaultKey = useCallback(async () => {
+    clearActivity(user.id)
+    try {
+      await removeTrustedVaultKey(user.id)
+    } catch {
+      showToast('This browser could not remove its remembered vault key. Clear this site’s data on shared devices.', 'error')
+    }
+  }, [showToast, user.id])
+
+  useIdleLock({ userId: user.id, enabled: status === 'unlocked', onIdle: lockVault })
+
   const logoutFromLockedVault = useCallback(async () => {
+    clearActivity(user.id)
     let rememberedKeyRemovalFailed = false
     try {
       await removeTrustedVaultKey(user.id)
@@ -373,7 +395,7 @@ export const VaultProvider = ({ children }) => {
       }
     }
 
-    clearAuthenticatedUser()
+    clearAuthenticatedUser('/')
     navigate('/', { replace: true })
     if (rememberedKeyRemovalFailed) {
       showToast('You logged out, but this browser could not remove its remembered vault key. Clear this site’s browser data on shared devices.', 'error')
@@ -385,8 +407,9 @@ export const VaultProvider = ({ children }) => {
     isUnlocked: status === 'unlocked',
     isRememberedOnDevice,
     lockVault,
+    forgetVaultKey,
     keyRecord,
-  }), [dek, isRememberedOnDevice, keyRecord, lockVault, status])
+  }), [dek, forgetVaultKey, isRememberedOnDevice, keyRecord, lockVault, status])
 
   if (status === 'loading') return <VaultLoading />
   if (status === 'error') {
@@ -426,6 +449,7 @@ export const VaultProvider = ({ children }) => {
             onUnlock={unlock}
             onLogout={logoutFromLockedVault}
             onSetupComplete={async (record, key) => {
+              markActivity(user.id)
               setKeyRecord(record)
               setDek(key)
               setStatus('unlocked')

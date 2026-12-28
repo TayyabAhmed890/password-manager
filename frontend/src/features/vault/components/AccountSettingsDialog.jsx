@@ -23,7 +23,7 @@ const passwordMessages = {
 const AccountSettingsDialog = ({ mode, onClose }) => {
   const navigate = useNavigate()
   const { clearAuthenticatedUser } = useAuth()
-  const { lockVault } = useVault()
+  const { forgetVaultKey } = useVault()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -34,7 +34,7 @@ const AccountSettingsDialog = ({ mode, onClose }) => {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const finishPasswordChange = async () => {
-    await lockVault()
+    await forgetVaultKey()
     clearAuthenticatedUser()
     navigate('/login', { replace: true })
   }
@@ -99,8 +99,8 @@ const AccountSettingsDialog = ({ mode, onClose }) => {
     setIsSubmitting(true)
     try {
       await deleteAccount({ currentPassword })
-      await lockVault()
-      clearAuthenticatedUser()
+      await forgetVaultKey()
+      clearAuthenticatedUser('/')
       navigate('/', { replace: true })
     } catch (error) {
       setErrorMessage(getAuthErrorMessage(

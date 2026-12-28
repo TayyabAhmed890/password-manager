@@ -23,11 +23,23 @@ const passwordSchema = new mongoose.Schema(
       required: true,
       match: /^[A-Za-z0-9_-]{16}$/,
     },
+    // Email is encrypted apart from the password so the list can show it
+    // without decrypting the password. Both fields are null when there is none.
+    emailCiphertext: {
+      type: String,
+      default: null,
+      maxlength: 2000,
+    },
+    emailIv: {
+      type: String,
+      default: null,
+      match: /^[A-Za-z0-9_-]{16}$/,
+    },
     cryptoVersion: {
       type: Number,
       required: true,
-      enum: [2],
-      default: 2,
+      enum: [3],
+      default: 3,
     },
   },
   {

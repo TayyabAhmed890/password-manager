@@ -34,7 +34,7 @@ async function runTests() {
     website: "example.com",
     ciphertext: "A".repeat(64),
     iv: "B".repeat(16),
-    cryptoVersion: 2,
+    cryptoVersion: 3,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -76,7 +76,7 @@ async function runTests() {
     website: " Example Vault ",
     ciphertext: "C".repeat(64),
     iv: "D".repeat(16),
-    cryptoVersion: 2,
+    cryptoVersion: 3,
   });
   await updatePassword(updatedCiphertext.req, updatedCiphertext.res);
   assert.equal(updatedCiphertext.getStatus(), 200);
@@ -85,7 +85,7 @@ async function runTests() {
     website: "Example Vault",
     ciphertext: "C".repeat(64),
     iv: "D".repeat(16),
-    cryptoVersion: 2,
+    cryptoVersion: 3,
   });
   assert.equal(updatedCiphertext.getBody().data.email, undefined);
 
@@ -94,10 +94,27 @@ async function runTests() {
   assert.equal(nameOnlyUpdate.getStatus(), 200);
   assert.deepEqual(lastUpdate.$set, { website: "Renamed" });
 
+  // Email can change or be removed without touching the password.
+  const removeEmail = createContext(ownerId, entryId, {
+    emailCiphertext: null,
+    emailIv: null,
+    cryptoVersion: 3,
+  });
+  await updatePassword(removeEmail.req, removeEmail.res);
+  assert.equal(removeEmail.getStatus(), 200);
+  assert.deepEqual(lastUpdate.$set, { emailCiphertext: null, emailIv: null, cryptoVersion: 3 });
+
+  const halfEmail = createContext(ownerId, entryId, {
+    emailCiphertext: "G".repeat(52),
+    cryptoVersion: 3,
+  });
+  await updatePassword(halfEmail.req, halfEmail.res);
+  assert.equal(halfEmail.getStatus(), 400);
+
   const crossUserUpdate = createContext(otherUserId, entryId, {
     ciphertext: "E".repeat(64),
     iv: "F".repeat(16),
-    cryptoVersion: 2,
+    cryptoVersion: 3,
   });
   await updatePassword(crossUserUpdate.req, crossUserUpdate.res);
   assert.equal(crossUserUpdate.getStatus(), 404);

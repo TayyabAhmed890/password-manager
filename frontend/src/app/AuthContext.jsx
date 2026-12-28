@@ -6,14 +6,18 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [status, setStatus] = useState('loading')
   const [sessionError, setSessionError] = useState('')
+  // Where the route guard sends the visitor once the session ends.
+  const [signedOutPath, setSignedOutPath] = useState('/login')
 
   const setAuthenticatedUser = useCallback((authenticatedUser) => {
+    setSignedOutPath('/login')
     setUser(authenticatedUser)
     setSessionError('')
     setStatus('authenticated')
   }, [])
 
-  const clearAuthenticatedUser = useCallback(() => {
+  const clearAuthenticatedUser = useCallback((redirectTo = '/login') => {
+    setSignedOutPath(redirectTo)
     setUser(null)
     setSessionError('')
     setStatus('unauthenticated')
@@ -80,6 +84,7 @@ export const AuthProvider = ({ children }) => {
     user,
     status,
     sessionError,
+    signedOutPath,
     setAuthenticatedUser,
     clearAuthenticatedUser,
     refreshSession,
@@ -87,6 +92,7 @@ export const AuthProvider = ({ children }) => {
     user,
     status,
     sessionError,
+    signedOutPath,
     setAuthenticatedUser,
     clearAuthenticatedUser,
     refreshSession,

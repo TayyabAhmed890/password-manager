@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const { getRedisClient } = require("../middlewares/rateLimit.middleware");
 
 const CACHE_TTL_SECONDS = 30;
-const CACHE_PREFIX = "password-manager:vault-entries:v1";
+const CACHE_PREFIX = "password-manager:vault-entries:v2";
 const VERSION_PREFIX = `${CACHE_PREFIX}:version`;
 
 const isConfigured = () =>

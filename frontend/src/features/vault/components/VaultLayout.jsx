@@ -6,14 +6,12 @@ import {
   List,
   LockKeyhole,
   LogOut,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Moon,
   Settings,
   Sun,
   Trash2,
-  X,
   UserRound,
 } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
@@ -32,7 +30,7 @@ const navItems = [
 const VaultLayout = () => {
   const navigate = useNavigate()
   const { user, clearAuthenticatedUser } = useAuth()
-  const { lockVault } = useVault()
+  const { lockVault, forgetVaultKey } = useVault()
   const themeKey = user?.id ? `keynest-vault-theme-${user.id}` : null;
   const { showToast } = useVaultToast()
   const [isProfileOpen, setIsProfileOpen] = useState(false)
@@ -88,16 +86,18 @@ const VaultLayout = () => {
     setIsLoggingOut(true)
     setLogoutError('')
     try {
-      await lockVault()
       await logoutAccount()
+      await forgetVaultKey()
       setIsLogoutDialogOpen(false)
-      clearAuthenticatedUser()
+      clearAuthenticatedUser('/')
       showToast('You have logged out.')
       navigate('/', { replace: true })
     } catch (error) {
+      // 401 means the session is already gone, so finish signing out here too.
       if (error instanceof AuthApiError && error.status === 401) {
+        await forgetVaultKey()
         setIsLogoutDialogOpen(false)
-        clearAuthenticatedUser()
+        clearAuthenticatedUser('/')
         showToast('You have logged out.')
         navigate('/', { replace: true })
         return
