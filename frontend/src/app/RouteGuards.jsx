@@ -57,7 +57,7 @@ const SessionErrorScreen = ({ message, onRetry }) => {
 }
 
 export const RequireAuth = ({ children }) => {
-  const { status, sessionError, refreshSession } = useAuth()
+  const { status, sessionError, refreshSession, signedOutPath } = useAuth()
   const location = useLocation()
 
   if (status === 'loading') {
@@ -69,7 +69,7 @@ export const RequireAuth = ({ children }) => {
   }
 
   if (status !== 'authenticated') {
-    return <Navigate to="/login" replace state={{ from: location }} />
+    return <Navigate to={signedOutPath} replace state={{ from: location }} />
   }
 
   return children

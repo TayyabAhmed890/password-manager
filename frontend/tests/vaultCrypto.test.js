@@ -3,9 +3,9 @@ import test from 'node:test'
 import {
   createVaultEntryId,
   createVaultSetup,
-  decryptVaultEntry,
+  decryptVaultEmail,
+  decryptVaultPassword,
   encryptVaultEntry,
-  getVaultEntryIndicators,
   unlockVaultWithPassphrase,
   unlockVaultWithRecoveryKey,
   resetVaultWithRecoveryKey,
@@ -15,18 +15,22 @@ import {
 const userId = 'user-123'
 const passphrase = 'a-long-test-vault-passphrase'
 const payload = { email: 'user@example.com', password: 'secret value' }
+const decryptBoth = async (owner, entry, dek) => ({
+  email: await decryptVaultEmail(owner, entry, dek),
+  password: await decryptVaultPassword(owner, entry, dek),
+})
 
 test('vault entries encrypt/decrypt locally and bind ciphertext to the entry identity', async () => {
   const setup = await createVaultSetup(userId, passphrase)
   const id = createVaultEntryId()
   const encrypted = await encryptVaultEntry(userId, id, payload, setup.dek)
 
-  assert.equal(encrypted.cryptoVersion, 2)
+  assert.equal(encrypted.cryptoVersion, 3)
   assert.notEqual(encrypted.ciphertext, payload.password)
-  assert.deepEqual(await decryptVaultEntry(userId, { id, ...encrypted }, setup.dek), payload)
-  await assert.rejects(decryptVaultEntry('another-user', { id, ...encrypted }, setup.dek))
-  await assert.rejects(decryptVaultEntry(userId, { ...encrypted, id: createVaultEntryId() }, setup.dek))
-  await assert.rejects(decryptVaultEntry(userId, {
+  assert.deepEqual(await decryptBoth(userId, { id, ...encrypted }, setup.dek), payload)
+  await assert.rejects(decryptBoth('another-user', { id, ...encrypted }, setup.dek))
+  await assert.rejects(decryptBoth(userId, { ...encrypted, id: createVaultEntryId() }, setup.dek))
+  await assert.rejects(decryptBoth(userId, {
     id,
     ...encrypted,
     ciphertext: `${encrypted.ciphertext[0] === 'A' ? 'B' : 'A'}${encrypted.ciphertext.slice(1)}`,
@@ -51,11 +55,11 @@ test('passphrase and recovery key independently unwrap the same non-extractable 
   const encrypted = await encryptVaultEntry(userId, id, payload, setup.dek)
 
   assert.deepEqual(
-    await decryptVaultEntry(userId, { id, ...encrypted }, passphraseUnlockedKey),
+    await decryptBoth(userId, { id, ...encrypted }, passphraseUnlockedKey),
     payload
   )
   assert.deepEqual(
-    await decryptVaultEntry(userId, { id, ...encrypted }, recoveryUnlockedKey),
+    await decryptBoth(userId, { id, ...encrypted }, recoveryUnlockedKey),
     payload
   )
   await assert.rejects(unlockVaultWithPassphrase(userId, setup.keyRecord, 'wrong-passphrase'))
@@ -74,37 +78,25 @@ test('rejects invalid entry contents and unsupported key formats', async () => {
   )
 })
 
-test('entry indicators report Unicode-aware length and email presence without returning secrets', async () => {
+test('email and password are separate ciphertexts that cannot be swapped', async () => {
   const setup = await createVaultSetup(userId, passphrase)
-  const withEmailId = createVaultEntryId()
-  const withoutEmailId = createVaultEntryId()
-  const withEmailEntry = {
-    id: withEmailId,
-    ...await encryptVaultEntry(
-      userId,
-      withEmailId,
-      { email: 'user@example.com', password: 'Pa$$w0rd🔐' },
-      setup.dek
-    ),
-  }
-  const withoutEmailEntry = {
-    id: withoutEmailId,
-    ...await encryptVaultEntry(
-      userId,
-      withoutEmailId,
-      { email: '   ', password: 'short' },
-      setup.dek
-    ),
-  }
+  const id = createVaultEntryId()
+  const entry = { id, ...await encryptVaultEntry(userId, id, payload, setup.dek) }
 
-  assert.deepEqual(
-    await getVaultEntryIndicators(userId, withEmailEntry, setup.dek),
-    { passwordLength: 9, hasEmail: true }
-  )
-  assert.deepEqual(
-    await getVaultEntryIndicators(userId, withoutEmailEntry, setup.dek),
-    { passwordLength: 5, hasEmail: false }
-  )
+  assert.notEqual(entry.iv, entry.emailIv)
+  await assert.rejects(decryptVaultPassword(userId, {
+    ...entry, ciphertext: entry.emailCiphertext, iv: entry.emailIv,
+  }, setup.dek))
+})
+
+test('a blank email is stored as null', async () => {
+  const setup = await createVaultSetup(userId, passphrase)
+  const id = createVaultEntryId()
+  const entry = { id, ...await encryptVaultEntry(userId, id, { email: '   ', password: 'x' }, setup.dek) }
+
+  assert.equal(entry.emailCiphertext, null)
+  assert.equal(entry.emailIv, null)
+  assert.equal(await decryptVaultEmail(userId, entry, setup.dek), '')
 })
 
 test('recovery-key reset rotates both wrappers without changing encrypted entries', async () => {
@@ -137,11 +129,11 @@ test('recovery-key reset rotates both wrappers without changing encrypted entrie
     replacement.recoveryKey
   )
   assert.deepEqual(
-    await decryptVaultEntry(userId, { id: entryId, ...encrypted }, passphraseKey),
+    await decryptBoth(userId, { id: entryId, ...encrypted }, passphraseKey),
     payload
   )
   assert.deepEqual(
-    await decryptVaultEntry(userId, { id: entryId, ...encrypted }, recoveryKey),
+    await decryptBoth(userId, { id: entryId, ...encrypted }, recoveryKey),
     payload
   )
 })

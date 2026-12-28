@@ -13,6 +13,8 @@ const cloneVaultEntries = (result) => {
       website: entry.website,
       ciphertext: entry.ciphertext,
       iv: entry.iv,
+      emailCiphertext: entry.emailCiphertext,
+      emailIv: entry.emailIv,
       cryptoVersion: entry.cryptoVersion,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,

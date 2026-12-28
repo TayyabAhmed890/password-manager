@@ -10,6 +10,7 @@ import {
   isValidEmail,
 } from '../utils/authValidation'
 import { useAuth } from '../../../app/useAuth'
+import { removeTrustedVaultKey } from '../../vault/crypto/vaultKeyStorage.js'
 import { useVaultToast } from '../../vault/components/useVaultToast.js'
 
 const LoginPage = () => {
@@ -53,6 +54,9 @@ const LoginPage = () => {
 
     try {
       const result = await loginAccount({ email: email.trim(), password })
+      // A new login must ask for the vault passphrase again, so drop any key left
+      // by an expired session. It only fails when nothing could have been stored.
+      await removeTrustedVaultKey(result.user.id).catch(() => {})
       setAuthenticatedUser(result.user)
       showToast('You are now logged in.')
       const destination = location.state?.from?.pathname || '/passwords'

@@ -10,7 +10,11 @@ import PasswordStrengthMeter from './PasswordStrengthMeter'
 import WeakPasswordConfirmationDialog from './WeakPasswordConfirmationDialog'
 import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
 import { useVaultToast } from './useVaultToast'
-import { encryptVaultEntry } from '../crypto/vaultCrypto'
+import {
+  ENTRY_VERSION,
+  encryptVaultEmail,
+  encryptVaultPassword,
+} from '../crypto/vaultCrypto'
 import { useVault } from './useVault'
 
 const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
@@ -61,19 +65,16 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
     setIsSubmitting(true)
 
     try {
-      const nextPassword = password || entry.password
-      const encrypted = await encryptVaultEntry(
-        user.id,
-        entry.id,
-        { email: nextEmail, password: nextPassword },
-        dek
-      )
-      const details = { ...encrypted }
+      // Send only what changed. The saved password is never decrypted here.
+      const details = { cryptoVersion: ENTRY_VERSION }
+      if (password) {
+        Object.assign(details, await encryptVaultPassword(user.id, entry.id, password, dek))
+      }
+      if (emailChanged) {
+        Object.assign(details, await encryptVaultEmail(user.id, entry.id, nextEmail, dek))
+      }
       const result = await updateVaultEntry(entry.id, details)
-      onUpdated({
-        ...result.data,
-        decryptedPayload: { email: nextEmail, password: nextPassword },
-      })
+      onUpdated({ entry: result.data, email: nextEmail })
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
         await lockVault()
@@ -138,7 +139,8 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
               aria-expanded={isEmailEnabled}
               onClick={() => {
                 setIsEmailEnabled((enabled) => !enabled)
-                setEmail('')
+                // Turning the field back on restores the saved email instead of blanking it.
+                setEmail(isEmailEnabled ? '' : entry.email || '')
                 setEmailError('')
               }}
               disabled={isSubmitting}
