@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Edit3, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { AlertTriangle, Edit3, Eye, EyeOff, LoaderCircle, LockKeyhole, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
 import { useAuth } from '../../../app/useAuth'
 import { deleteVaultEntry, getVaultEntries } from '../api/vaultApi'
 import UpdateVaultPasswordDialog from '../components/UpdateVaultPasswordDialog'
 import { useVaultToast } from '../components/useVaultToast'
-import { decryptVaultEntry, getVaultEntryIndicators } from '../crypto/vaultCrypto'
+import { decryptVaultEmail, decryptVaultPassword } from '../crypto/vaultCrypto'
+import { createExpiringSecrets } from '../utils/expiringSecrets'
 import { filterVaultEntries } from '../utils/vaultEntryFilters'
 import { getPasswordStrength } from '../utils/passwordStrength'
 import { useVault } from '../components/useVault'
 
 const MAX_VAULT_ENTRIES = 10
+const REVEAL_DURATION_MS = 30_000
+// Fixed length, so the mask gives no hint about the real password.
+const PASSWORD_MASK = '•'.repeat(10)
 
 const VaultEntrySkeleton = ({ item }) => {
   const hasEmail = item !== 1
@@ -56,10 +60,13 @@ const PasswordPage = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [emailFilter, setEmailFilter] = useState('all')
   const [refreshVersion, setRefreshVersion] = useState(0)
-  const [decryptedEntries, setDecryptedEntries] = useState({})
-  const [entryIndicators, setEntryIndicators] = useState({})
-  const [indicatorErrors, setIndicatorErrors] = useState({})
-  const [visiblePasswords, setVisiblePasswords] = useState({})
+  const [emails, setEmails] = useState({})
+  const [emailErrors, setEmailErrors] = useState({})
+  // The only plaintext passwords on this page, each removed after 30 seconds.
+  const [revealed, setRevealed] = useState({})
+  const [secrets] = useState(() =>
+    createExpiringSecrets({ ttlMs: REVEAL_DURATION_MS, onChange: setRevealed })
+  )
   const [weakPasswordTipId, setWeakPasswordTipId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -71,8 +78,8 @@ const PasswordPage = () => {
   const [errorMessage, setErrorMessage] = useState('')
   const [showSecretAddLabel, setShowSecretAddLabel] = useState(false)
   const visibleEntries = useMemo(
-    () => filterVaultEntries(entries, entryIndicators, searchTerm, emailFilter),
-    [emailFilter, entries, entryIndicators, searchTerm]
+    () => filterVaultEntries(entries, searchTerm, emailFilter),
+    [emailFilter, entries, searchTerm]
   )
   const hasActiveFilters = Boolean(searchTerm.trim()) || emailFilter !== 'all'
 
@@ -83,6 +90,8 @@ const PasswordPage = () => {
 
     return () => window.clearInterval(interval)
   }, [])
+
+  useEffect(() => () => secrets.clear(), [secrets])
 
   const handleExpiredSession = useCallback(async (error) => {
     if (error instanceof AuthApiError && error.status === 401) {
@@ -101,9 +110,10 @@ const PasswordPage = () => {
     const fetchEntries = async () => {
       try {
         const result = await getVaultEntries()
-        const indicatorResults = await Promise.all(result.data.map(async (entry) => {
+        // Only emails are decrypted for the list.
+        const emailResults = await Promise.all(result.data.map(async (entry) => {
           try {
-            return [entry.id, await getVaultEntryIndicators(user.id, entry, dek)]
+            return [entry.id, await decryptVaultEmail(user.id, entry, dek)]
           } catch {
             return [entry.id, null]
           }
@@ -111,10 +121,9 @@ const PasswordPage = () => {
         if (active) {
           setErrorMessage('')
           setEntries(result.data)
-          setEntryIndicators(Object.fromEntries(indicatorResults.filter(([, indicators]) => indicators)))
-          setIndicatorErrors(Object.fromEntries(indicatorResults.filter(([, indicators]) => !indicators).map(([id]) => [id, true])))
-          setDecryptedEntries({})
-          setVisiblePasswords({})
+          setEmails(Object.fromEntries(emailResults.filter(([, email]) => email !== null)))
+          setEmailErrors(Object.fromEntries(emailResults.filter(([, email]) => email === null).map(([id]) => [id, true])))
+          secrets.clear()
           setVaultCount(result.count ?? result.data.length)
           setMaxEntries(result.limit ?? MAX_VAULT_ENTRIES)
         }
@@ -140,7 +149,7 @@ const PasswordPage = () => {
     return () => {
       active = false
     }
-  }, [dek, handleExpiredSession, refreshVersion, showToast, user.id])
+  }, [dek, handleExpiredSession, refreshVersion, secrets, showToast, user.id])
 
   useEffect(() => {
     if (location.state?.notice) {
@@ -150,51 +159,17 @@ const PasswordPage = () => {
   }, [location.pathname, location.state, navigate, showToast])
 
   const toggleReveal = async (entry) => {
-    if (visiblePasswords[entry.id]) {
-      setVisiblePasswords((visible) => ({ ...visible, [entry.id]: false }))
-      setDecryptedEntries((current) => {
-        const next = { ...current }
-        delete next[entry.id]
-        return next
-      })
-      return
-    }
-
-    if (decryptedEntries[entry.id] !== undefined) {
-      setVisiblePasswords((visible) => ({ ...visible, [entry.id]: true }))
+    if (revealed[entry.id] !== undefined) {
+      secrets.hide(entry.id)
       return
     }
 
     setRevealingId(entry.id)
     setErrorMessage('')
     try {
-      const payload = await decryptVaultEntry(user.id, entry, dek)
-      setDecryptedEntries((passwords) => ({
-        ...passwords,
-        [entry.id]: payload,
-      }))
-      setEntryIndicators((indicators) => ({
-        ...indicators,
-        [entry.id]: {
-          passwordLength: Array.from(payload.password).length,
-          isWeakPassword: getPasswordStrength(payload.password) === 'weak',
-          hasEmail: Boolean(payload.email?.trim()),
-        },
-      }))
-      setIndicatorErrors((errors) => {
-        if (!(entry.id in errors)) return errors
-        const next = { ...errors }
-        delete next[entry.id]
-        return next
-      })
-      setVisiblePasswords((visible) => ({ ...visible, [entry.id]: true }))
-    } catch (error) {
-      if (await handleExpiredSession(error)) return
-      const message = getAuthErrorMessage(
-        error,
-        'We could not decrypt this entry in your browser. The saved ciphertext was not changed.',
-        { 404: 'This password entry is no longer available.' }
-      )
+      secrets.reveal(entry.id, await decryptVaultPassword(user.id, entry, dek))
+    } catch {
+      const message = 'We could not decrypt this entry in your browser. The saved ciphertext was not changed.'
       setErrorMessage(message)
       showToast(message, 'error')
     } finally {
@@ -209,18 +184,7 @@ const PasswordPage = () => {
       await deleteVaultEntry(id)
       setEntries((currentEntries) => currentEntries.filter((entry) => entry.id !== id))
       setVaultCount((count) => count === null ? count : Math.max(0, count - 1))
-      setDecryptedEntries((passwords) => {
-        if (!(id in passwords)) return passwords
-        const next = { ...passwords }
-        delete next[id]
-        return next
-      })
-      setVisiblePasswords((visible) => {
-        if (!(id in visible)) return visible
-        const next = { ...visible }
-        delete next[id]
-        return next
-      })
+      secrets.hide(id)
       setConfirmDeleteId('')
       setMobileDeleteEntry(null)
       showToast('Password removed from your vault.')
@@ -247,50 +211,26 @@ const PasswordPage = () => {
     setConfirmDeleteId(entry.id)
   }
 
-  const handlePasswordUpdated = (updatedEntry) => {
-    const { decryptedPayload, ...metadata } = updatedEntry
-    setEntries((currentEntries) => currentEntries.map((entry) =>
-      entry.id === metadata.id ? { ...entry, ...metadata } : entry
+  const handlePasswordUpdated = ({ entry: updated, email }) => {
+    setEntries((current) => current.map((entry) =>
+      entry.id === updated.id ? { ...entry, ...updated } : entry
     ))
-    setDecryptedEntries((entriesById) => ({
-      ...entriesById,
-      [metadata.id]: decryptedPayload,
-    }))
-    setEntryIndicators((indicators) => ({
-      ...indicators,
-      [metadata.id]: {
-        passwordLength: Array.from(decryptedPayload.password).length,
-        isWeakPassword: getPasswordStrength(decryptedPayload.password) === 'weak',
-        hasEmail: Boolean(decryptedPayload.email?.trim()),
-      },
-    }))
-    setIndicatorErrors((errors) => {
-      if (!(metadata.id in errors)) return errors
-      const next = { ...errors }
-      delete next[metadata.id]
-      return next
-    })
-    setVisiblePasswords((visible) => {
-      if (!(editingEntry.id in visible)) return visible
-      const next = { ...visible }
-      delete next[editingEntry.id]
-      return next
-    })
+    setEmails((current) => ({ ...current, [updated.id]: email }))
+    secrets.hide(updated.id)
     setEditingEntry(null)
     showToast('Saved password updated.')
   }
 
-  const openUpdateDialog = async (entry) => {
-    setErrorMessage('')
-    try {
-      const payload = decryptedEntries[entry.id] ||
-        await decryptVaultEntry(user.id, entry, dek)
-      setEditingEntry({ ...entry, ...payload })
-    } catch {
-      const message = 'We could not decrypt this entry in your browser. The saved ciphertext was not changed.'
+  const openUpdateDialog = (entry) => {
+    // Saving over an email that could not be read would silently erase it.
+    if (emailErrors[entry.id]) {
+      const message = 'This entry cannot be read, so it cannot be updated. Delete it and add it again.'
       setErrorMessage(message)
       showToast(message, 'error')
+      return
     }
+    setErrorMessage('')
+    setEditingEntry({ ...entry, email: emails[entry.id] || '' })
   }
 
   return (
@@ -511,41 +451,33 @@ const PasswordPage = () => {
                       >
                         {entry.website}
                       </h3>
-                      {indicatorErrors[entry.id] && (
-                        <span title="Email filter and password indicators are unavailable. Reveal to retry." className="shrink-0 text-xs font-medium text-red-700">
+                      {emailErrors[entry.id] && (
+                        <span title="This entry could not be read in your browser." className="shrink-0 text-xs font-medium text-red-700">
                           Details unavailable
                         </span>
                       )}
                     </div>
-                    {visiblePasswords[entry.id] && decryptedEntries[entry.id]?.email && (
+                    {emails[entry.id] && (
                       <p
-                        title={decryptedEntries[entry.id].email}
+                        title={emails[entry.id]}
                         className="mt-1 h-5 truncate text-sm font-medium leading-5 text-neutral-600 font-rope"
                       >
-                        {decryptedEntries[entry.id].email}
-                      </p>
-                    )}
-                    {!visiblePasswords[entry.id] && entryIndicators[entry.id]?.hasEmail && (
-                      <p className="mt-1 inline-flex h-5 items-center gap-1 text-xs font-medium leading-5 text-neutral-500 font-space">
-                        <Mail size={14} aria-hidden="true" />
-                        Email saved
+                        {emails[entry.id]}
                       </p>
                     )}
                   </div>
                   <div
-                    key={visiblePasswords[entry.id] ? 'revealed' : 'hidden'}
-                    className={`vault-password-reveal relative col-span-2 row-start-2 flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${entryIndicators[entry.id]?.hasEmail ? 'sm:mt-4' : 'sm:mt-2'
+                    key={revealed[entry.id] !== undefined ? 'revealed' : 'hidden'}
+                    className={`vault-password-reveal relative col-span-2 row-start-2 flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 sm:col-span-1 sm:col-start-2 ${entry.emailCiphertext ? 'sm:mt-4' : 'sm:mt-2'
                       }`}
                   >
                     <p
                       aria-live="polite"
                       className="max-h-6 min-w-0 flex-1 overflow-y-auto break-all font-jakarta font-medium text-sm leading-6 text-neutral-700"
                     >
-                      {visiblePasswords[entry.id]
-                        ? decryptedEntries[entry.id]?.password
-                        : '•'.repeat(entryIndicators[entry.id]?.passwordLength ?? 10)}
+                      {revealed[entry.id] ?? PASSWORD_MASK}
                     </p>
-                    {entryIndicators[entry.id]?.isWeakPassword && (
+                    {revealed[entry.id] !== undefined && getPasswordStrength(revealed[entry.id]) === 'weak' && (
                       <button
                         type="button"
                         aria-label={`Weak password guidance for ${entry.website}`}
@@ -588,7 +520,7 @@ const PasswordPage = () => {
                       aria-label={
                         revealingId === entry.id
                           ? `Revealing password for ${entry.website}`
-                          : visiblePasswords[entry.id]
+                          : revealed[entry.id] !== undefined
                             ? `Hide password for ${entry.website}`
                             : `Reveal password for ${entry.website}`
                       }
@@ -596,13 +528,13 @@ const PasswordPage = () => {
                     >
                       {revealingId === entry.id
                         ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
-                        : visiblePasswords[entry.id]
+                        : revealed[entry.id] !== undefined
                           ? <EyeOff size={15} aria-hidden="true" />
                           : <Eye size={15} aria-hidden="true" />}
                       <span className="hidden min-[420px]:inline sm:inline">
                         {revealingId === entry.id
                           ? 'Revealing…'
-                          : visiblePasswords[entry.id]
+                          : revealed[entry.id] !== undefined
                             ? 'Hide'
                             : 'Show'}
                       </span>

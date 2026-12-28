@@ -50,7 +50,9 @@ async function runTests() {
     website: "Example",
     ciphertext: "A".repeat(64),
     iv: "invalid",
-    cryptoVersion: 2,
+    emailCiphertext: null,
+    emailIv: null,
+    cryptoVersion: 3,
   });
   await createPassword(invalidEnvelope.req, invalidEnvelope.res);
   assert.equal(invalidEnvelope.getStatus(), 400);
@@ -63,7 +65,9 @@ async function runTests() {
     website: "Example",
     ciphertext: "A".repeat(64),
     iv: "B".repeat(16),
-    cryptoVersion: 2,
+    emailCiphertext: "H".repeat(52),
+    emailIv: "I".repeat(16),
+    cryptoVersion: 3,
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-02T00:00:00Z"),
   };
@@ -85,14 +89,16 @@ async function runTests() {
   await getPasswords(listRequest.req, listRequest.res);
   assert.equal(listRequest.getStatus(), 200);
   assert.equal(queryFilter.userId, userId);
-  assert.equal(selectedFields.includes("email"), false);
-  assert.equal(selectedFields.includes("password"), false);
+  assert.equal(selectedFields.split(" ").includes("email"), false);
+  assert.equal(selectedFields.split(" ").includes("password"), false);
   assert.deepEqual(listRequest.getBody().data[0], {
     id: encryptedEntry._id,
     website: encryptedEntry.website,
     ciphertext: encryptedEntry.ciphertext,
     iv: encryptedEntry.iv,
-    cryptoVersion: 2,
+    emailCiphertext: encryptedEntry.emailCiphertext,
+    emailIv: encryptedEntry.emailIv,
+    cryptoVersion: 3,
     createdAt: encryptedEntry.createdAt,
     updatedAt: encryptedEntry.updatedAt,
   });
@@ -139,7 +145,7 @@ async function runTests() {
   await updateVaultKey(keyUpdateRequest.req, keyUpdateRequest.res);
   assert.equal(keyUpdateRequest.getStatus(), 200);
   assert.deepEqual(keyUpdateFilter, { userId, keyVersion: 1 });
-  assert.equal(keyUpdateOptions.new, true);
+  assert.equal(keyUpdateOptions.returnDocument, "after");
   assert.equal(keyUpdateRequest.getBody().data.keyVersion, 2);
 
   VaultKey.findOneAndUpdate = () => ({ lean: async () => null });

@@ -1,7 +1,9 @@
 
-import { getPasswordStrength } from '../utils/passwordStrength'
-
+// Version of the wrapped-key record. It is also part of the wrappers' additional data.
 const FORMAT_VERSION = 2
+// Version of saved entries. v3 encrypts email and password separately, so the
+// list can show emails without ever decrypting a password.
+export const ENTRY_VERSION = 3
 const KDF_NAME = 'PBKDF2-SHA-256'
 const KDF_ITERATIONS = 600_000
 const MIN_PASSPHRASE_LENGTH = 14
@@ -385,95 +387,103 @@ export const verifyVaultKey = async (userId, keyCheck, dek) => {
 export const createVaultEntryId = () =>
   Array.from(randomBytes(12), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
-export const encryptVaultEntry = async (userId, entryId, payload, dek) => {
-  validateIdentity(userId)
-  if (!/^[a-f\d]{24}$/i.test(entryId)) throw new TypeError('Invalid vault entry ID.')
-  validateVaultEntryPayload(payload)
+// Purpose, owner and entry ID are authenticated, so a ciphertext cannot be moved
+// to another user, entry or field.
+const createEntryData = (field, userId, entryId) =>
+  new TextEncoder().encode(`keynest:v${ENTRY_VERSION}:entry-${field}:${userId}:${entryId}`)
 
+const validateEntryId = (entryId) => {
+  if (!/^[a-f\d]{24}$/i.test(entryId)) throw new TypeError('Invalid vault entry ID.')
+}
+
+const encryptText = async (text, additionalData, dek) => {
   const iv = randomBytes(12)
-  const plaintext = new TextEncoder().encode(JSON.stringify({
-    email: payload.email || '',
-    password: payload.password,
-  }))
+  const plaintext = new TextEncoder().encode(text)
   try {
     const encrypted = await getCrypto().subtle.encrypt(
-      {
-        name: 'AES-GCM',
-        iv,
-        additionalData: createAdditionalData('entry', userId, entryId),
-        tagLength: 128,
-      },
+      { name: 'AES-GCM', iv, additionalData, tagLength: 128 },
       dek,
       plaintext
     )
-    return {
-      ciphertext: encodeBase64Url(new Uint8Array(encrypted)),
-      iv: encodeBase64Url(iv),
-      cryptoVersion: FORMAT_VERSION,
-    }
+    return { ciphertext: encodeBase64Url(new Uint8Array(encrypted)), iv: encodeBase64Url(iv) }
   } finally {
     plaintext.fill(0)
-    iv.fill(0)
   }
 }
 
-export const decryptVaultEntry = async (userId, entry, dek) => {
-  validateIdentity(userId)
-  if (
-    !entry ||
-    !/^[a-f\d]{24}$/i.test(entry.id) ||
-    entry.cryptoVersion !== FORMAT_VERSION ||
-    typeof entry.ciphertext !== 'string'
-  ) {
-    throw new TypeError('Vault entry format is invalid.')
-  }
-
-  const ciphertext = decodeBase64Url(entry.ciphertext)
-  const iv = decodeBase64Url(entry.iv)
+const decryptText = async (ciphertextText, ivText, additionalData, dek) => {
+  const ciphertext = decodeBase64Url(ciphertextText)
+  const iv = decodeBase64Url(ivText)
   if (iv.length !== 12 || ciphertext.length < 17 || ciphertext.length > MAX_SECRET_BYTES * 2) {
     throw new TypeError('Vault entry has an invalid size.')
   }
 
   const plaintext = new Uint8Array(await getCrypto().subtle.decrypt(
-    {
-      name: 'AES-GCM',
-      iv,
-      additionalData: createAdditionalData('entry', userId, entry.id),
-      tagLength: 128,
-    },
+    { name: 'AES-GCM', iv, additionalData, tagLength: 128 },
     dek,
     ciphertext
   ))
-
   try {
-    const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))
-    validateVaultEntryPayload(payload)
-    return payload
+    return new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
   } finally {
     plaintext.fill(0)
   }
 }
 
-export const getVaultEntryIndicators = async (userId, entry, dek) => {
-  const { email, password } = await decryptVaultEntry(userId, entry, dek)
-  return {
-    passwordLength: Array.from(password).length,
-    isWeakPassword: getPasswordStrength(password) === 'weak',
-    hasEmail: Boolean(email?.trim()),
+export const encryptVaultPassword = async (userId, entryId, password, dek) => {
+  validateIdentity(userId)
+  validateEntryId(entryId)
+  if (
+    typeof password !== 'string' ||
+    password.length < 1 ||
+    password.length > MAX_SECRET_LENGTH ||
+    new TextEncoder().encode(password).length > MAX_SECRET_BYTES
+  ) {
+    throw new TypeError('Vault password is invalid.')
   }
+  return encryptText(password, createEntryData('password', userId, entryId), dek)
 }
 
-const validateVaultEntryPayload = (payload) => {
-  if (
-    !payload ||
-    typeof payload.password !== 'string' ||
-    payload.password.length < 1 ||
-    payload.password.length > MAX_SECRET_LENGTH ||
-    new TextEncoder().encode(payload.password).length > MAX_SECRET_BYTES ||
-    (payload.email !== undefined && typeof payload.email !== 'string') ||
-    (payload.email || '').length > MAX_EMAIL_LENGTH ||
-    (payload.email || '').includes('\u0000')
-  ) {
-    throw new TypeError('Vault entry contents are invalid.')
+// An empty email is stored as null. The server can therefore tell whether an
+// entry has an email, but never what it is.
+export const encryptVaultEmail = async (userId, entryId, email, dek) => {
+  validateIdentity(userId)
+  validateEntryId(entryId)
+  if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH || email.includes('\u0000')) {
+    throw new TypeError('Vault email is invalid.')
   }
+  if (!email.trim()) return { emailCiphertext: null, emailIv: null }
+
+  const { ciphertext, iv } = await encryptText(email, createEntryData('email', userId, entryId), dek)
+  return { emailCiphertext: ciphertext, emailIv: iv }
+}
+
+export const encryptVaultEntry = async (userId, entryId, { email = '', password }, dek) => ({
+  ...await encryptVaultPassword(userId, entryId, password, dek),
+  ...await encryptVaultEmail(userId, entryId, email, dek),
+  cryptoVersion: ENTRY_VERSION,
+})
+
+const validateStoredEntry = (userId, entry) => {
+  validateIdentity(userId)
+  if (!entry || entry.cryptoVersion !== ENTRY_VERSION) {
+    throw new TypeError('Vault entry format is invalid.')
+  }
+  validateEntryId(entry.id)
+}
+
+export const decryptVaultPassword = async (userId, entry, dek) => {
+  validateStoredEntry(userId, entry)
+  return decryptText(entry.ciphertext, entry.iv, createEntryData('password', userId, entry.id), dek)
+}
+
+export const decryptVaultEmail = async (userId, entry, dek) => {
+  validateStoredEntry(userId, entry)
+  if (!entry.emailCiphertext) return ''
+  return decryptText(
+    entry.emailCiphertext,
+    entry.emailIv,
+    createEntryData('email', userId, entry.id),
+    dek
+  )
 }

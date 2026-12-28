@@ -66,7 +66,7 @@ async function runTests() {
   assert.strictEqual(VaultKey.schema.path("dek"), undefined);
   assert.strictEqual(Password.schema.path("ciphertext").options.required, true);
   assert.strictEqual(Password.schema.path("iv").options.required, true);
-  assert.strictEqual(Password.schema.path("cryptoVersion").options.default, 2);
+  assert.strictEqual(Password.schema.path("cryptoVersion").options.default, 3);
   for (const plaintextField of ["email", "password", "passwordStrength", "passwordLength", "encryptedPassword"]) {
     assert.strictEqual(Password.schema.path(plaintextField), undefined);
   }

@@ -16,6 +16,8 @@ const {
 } = require("../utils/vaultEntriesCache");
 
 const MAX_CIPHERTEXT_LENGTH = 20000;
+const MAX_EMAIL_CIPHERTEXT_LENGTH = 2000;
+const ENTRY_VERSION = 3;
 const KDF = "PBKDF2-SHA-256";
 const KDF_ITERATIONS = 600000;
 const KEY_FIELDS = [
@@ -27,7 +29,15 @@ const KEY_FIELDS = [
   "recoveryWrapper",
   "keyCheck",
 ];
-const ENTRY_FIELDS = ["id", "website", "ciphertext", "iv", "cryptoVersion"];
+const UPDATE_FIELDS = [
+  "website",
+  "ciphertext",
+  "iv",
+  "emailCiphertext",
+  "emailIv",
+  "cryptoVersion",
+];
+const ENTRY_FIELDS = ["id", ...UPDATE_FIELDS];
 
 const hasOnlyFields = (value, fields) =>
   value &&
@@ -68,6 +78,13 @@ const validateKeyBody = (body) =>
   validateWrappedKey(body.recoveryWrapper) &&
   validateKeyCheck(body.keyCheck);
 
+// Email ciphertext and IV travel together: both encrypted, or both null.
+const validEmailEnvelope = ({ emailCiphertext, emailIv }) =>
+  (emailCiphertext === null && emailIv === null) ||
+  (validCiphertext(emailCiphertext) &&
+    emailCiphertext.length <= MAX_EMAIL_CIPHERTEXT_LENGTH &&
+    isBase64Url(emailIv, 16));
+
 const normalizeWebsite = (value) =>
   typeof value === "string" ? value.trim() : "";
 
@@ -79,12 +96,13 @@ const validateEntryPayload = (body) =>
   normalizeWebsite(body.website).length <= 255 &&
   validCiphertext(body.ciphertext) &&
   isBase64Url(body.iv, 16) &&
-  body.cryptoVersion === 2;
+  validEmailEnvelope(body) &&
+  body.cryptoVersion === ENTRY_VERSION;
 
+// Password and email can each be changed on their own, so an email edit never
+// needs the password to be decrypted in the browser.
 const validatePartialEntryPayload = (body) => {
-  if (!hasOnlyFields(body, ["website", "ciphertext", "iv", "cryptoVersion"])) {
-    return false;
-  }
+  if (!hasOnlyFields(body, UPDATE_FIELDS)) return false;
 
   if (
     body.website !== undefined &&
@@ -94,22 +112,18 @@ const validatePartialEntryPayload = (body) => {
     return false;
   }
 
-  const hasCiphertext = body.ciphertext !== undefined;
-  const hasIv = body.iv !== undefined;
-  const hasCryptoVersion = body.cryptoVersion !== undefined;
+  const hasPassword = body.ciphertext !== undefined || body.iv !== undefined;
+  const hasEmail = body.emailCiphertext !== undefined || body.emailIv !== undefined;
 
-  if (hasCiphertext || hasIv || hasCryptoVersion) {
-    return (
-      hasCiphertext &&
-      hasIv &&
-      hasCryptoVersion &&
-      validCiphertext(body.ciphertext) &&
-      isBase64Url(body.iv, 16) &&
-      body.cryptoVersion === 2
-    );
+  if (!hasPassword && !hasEmail) {
+    return body.cryptoVersion === undefined && body.website !== undefined;
   }
 
-  return body.website !== undefined;
+  return (
+    body.cryptoVersion === ENTRY_VERSION &&
+    (!hasPassword || (validCiphertext(body.ciphertext) && isBase64Url(body.iv, 16))) &&
+    (!hasEmail || validEmailEnvelope(body))
+  );
 };
 
 const keyResponse = (record) => ({
@@ -128,6 +142,8 @@ const entryResponse = (entry) => ({
   website: entry.website,
   ciphertext: entry.ciphertext,
   iv: entry.iv,
+  emailCiphertext: entry.emailCiphertext ?? null,
+  emailIv: entry.emailIv ?? null,
   cryptoVersion: entry.cryptoVersion,
   createdAt: entry.createdAt,
   updatedAt: entry.updatedAt,
@@ -238,7 +254,7 @@ const getPasswords = async (req, res) => {
     }
 
     const entries = await Password.find({ userId: req.user.id })
-      .select("_id website ciphertext iv cryptoVersion createdAt updatedAt")
+      .select("_id website ciphertext iv emailCiphertext emailIv cryptoVersion createdAt updatedAt")
       .sort({ createdAt: -1, _id: -1 })
       .lean();
 
@@ -282,6 +298,8 @@ const createPassword = async (req, res) => {
           website: normalizeWebsite(body.website),
           ciphertext: body.ciphertext,
           iv: body.iv,
+          emailCiphertext: body.emailCiphertext,
+          emailIv: body.emailIv,
           cryptoVersion: body.cryptoVersion,
         }],
         { session }
@@ -335,10 +353,8 @@ const updatePassword = async (req, res) => {
 
   const updates = {};
   if (body.website !== undefined) updates.website = normalizeWebsite(body.website);
-  if (body.ciphertext !== undefined) {
-    updates.ciphertext = body.ciphertext;
-    updates.iv = body.iv;
-    updates.cryptoVersion = body.cryptoVersion;
+  for (const field of UPDATE_FIELDS.filter((name) => name !== "website")) {
+    if (body[field] !== undefined) updates[field] = body[field];
   }
 
   try {
