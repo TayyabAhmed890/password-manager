@@ -209,13 +209,13 @@ const VaultLayout = () => {
             <div className="flex items-center gap-3">
               <NavLink to="/passwords" aria-label="Keynest vault" className="inline-flex items-center gap-1">
                 <img
-                  src="/keynest.png"
-                  alt=""
+                  src="/keynest.svg"
+                  alt="logo"
                   className={`size-11 object-contain ${isDarkMode ? 'hidden' : 'block'}`}
                 />
                 <img
-                  src="/keynest white.png"
-                  alt=""
+                  src="/favicon.svg"
+                  alt="logo"
                   className={`size-11 object-contain ${isDarkMode ? 'block' : 'hidden'}`}
                 />
                 <span className="text-xl font-black font-space">Keynest</span>

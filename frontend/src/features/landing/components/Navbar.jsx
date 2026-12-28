@@ -18,7 +18,7 @@ const Navbar = () => {
           aria-label={brandContent.homeLabel}
         >
           
-            <img src="/keynest.png" alt="" className="size-11 object-contain" />
+            <img src="/keynest.svg" alt="" className="size-11 object-contain" />
           
           <span
             className="text-xl font-bold tracking-tight font-space"

@@ -11,7 +11,7 @@ const AuthLayout = ({ children }) => (
 
       <Link to="/" className="relative inline-flex w-fit items-center gap-1" aria-label={`${authLayoutContent.brand}`}>
         
-          <img src="/keynest white.png" alt="" className="size-11 object-contain" />
+          <img src="/favicon.svg" alt="" className="size-11 object-contain" />
        
         <span className="font-space text-xl font-bold tracking-tight">{authLayoutContent.brand}</span>
       </Link>
