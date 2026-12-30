@@ -97,3 +97,30 @@ test('rejects a missing backend URL without contacting an upstream', async () =>
     message: 'Service configuration error.',
   })
 })
+
+test('sends the visitor IP with the shared secret and ignores browser values', async () => {
+  process.env.BACKEND_URL = 'https://private-api.example.com'
+  process.env.PROXY_SHARED_SECRET = 'test-secret'
+  let sent
+  globalThis.fetch = async (url, options) => {
+    sent = options.headers
+    return new Response('{}', { status: 200 })
+  }
+
+  try {
+    await proxyRequest({
+      method: 'GET',
+      url: '/api/proxy?path=auth%2Fme',
+      headers: {
+        'x-real-ip': '203.0.113.7',
+        'x-client-ip': '198.51.100.1',
+        'x-proxy-secret': 'forged',
+      },
+    }, createResponse())
+
+    assert.equal(sent.get('x-client-ip'), '203.0.113.7')
+    assert.equal(sent.get('x-proxy-secret'), 'test-secret')
+  } finally {
+    delete process.env.PROXY_SHARED_SECRET
+  }
+})

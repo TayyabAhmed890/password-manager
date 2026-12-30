@@ -1,3 +1,4 @@
+const getClientIp = require("../utils/clientIp");
 const {
   createRateLimit,
   normalizeEmailIdentifier,
@@ -9,7 +10,7 @@ const adminRateLimit = createRateLimit({
   limit: 5,
   window: "15 m",
   identifier: (req) =>
-    `${req.ip || req.socket.remoteAddress || "unknown"}:${normalizeEmailIdentifier(req)}`,
+    `${getClientIp(req)}:${normalizeEmailIdentifier(req)}`,
 })
 
 const adminLoginRateLimit = (req, res, next) => {

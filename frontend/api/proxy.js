@@ -90,6 +90,14 @@ export default async (req, res) => {
     if (headerValue) headers.set(headerName, headerValue);
   }
 
+  // Vercel sets x-real-ip itself, so a visitor cannot forge it. The backend
+  // trusts it only when the shared secret comes with it.
+  const clientIp = req.headers["x-real-ip"];
+  if (process.env.PROXY_SHARED_SECRET && clientIp) {
+    headers.set("x-proxy-secret", process.env.PROXY_SHARED_SECRET);
+    headers.set("x-client-ip", clientIp);
+  }
+
   try {
     const backendResponse = await fetch(
       `${backendOrigin}${requestPath}${queryString ? `?${queryString}` : ""}`,
