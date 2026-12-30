@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LoaderCircle, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../app/useAuth'
@@ -11,6 +11,7 @@ import {
 } from '../../auth/api/authApi'
 import { getPasswordValidationError, passwordsMatch } from '../../auth/utils/authValidation'
 import { useVault } from './useVault'
+import { markActivity } from '../utils/idleLock'
 
 const passwordMessages = {
   required: 'Password is required.',
@@ -22,7 +23,7 @@ const passwordMessages = {
 
 const AccountSettingsDialog = ({ mode, onClose }) => {
   const navigate = useNavigate()
-  const { clearAuthenticatedUser } = useAuth()
+  const { clearAuthenticatedUser, user } = useAuth()
   const { forgetVaultKey } = useVault()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -32,6 +33,14 @@ const AccountSettingsDialog = ({ mode, onClose }) => {
   const [fieldErrors, setFieldErrors] = useState({})
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // The new recovery code is shown only once, so auto-lock waits while it is open.
+  useEffect(() => {
+    if (!recoveryCode) return undefined
+    markActivity(user.id)
+    const interval = window.setInterval(() => markActivity(user.id), 30_000)
+    return () => window.clearInterval(interval)
+  }, [recoveryCode, user.id])
 
   const finishPasswordChange = async () => {
     await forgetVaultKey()
