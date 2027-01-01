@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../app/useAuth'
@@ -241,6 +241,16 @@ export const VaultProvider = ({ children }) => {
   const [isLockAnimationVisible, setIsLockAnimationVisible] = useState(false)
   const [isLockLandingVisible, setIsLockLandingVisible] = useState(false)
 
+  // navigate changes on every page change and isRememberedOnDevice right after an
+  // unlock. Callbacks read them through refs, so they stay the same and do not
+  // make the vault key or the entry list load again.
+  const navigateRef = useRef(navigate)
+  const isRememberedRef = useRef(isRememberedOnDevice)
+  useEffect(() => {
+    navigateRef.current = navigate
+    isRememberedRef.current = isRememberedOnDevice
+  }, [isRememberedOnDevice, navigate])
+
   const readVaultKey = useCallback(async () => {
     const result = await getVaultKey()
     if (!result.data) return { status: 'setup', keyRecord: null, dek: null, warning: '', remembered: false }
@@ -285,11 +295,11 @@ export const VaultProvider = ({ children }) => {
         showToast('Your session expired, but this browser could not remove its remembered vault key.', 'error')
       }
       clearAuthenticatedUser()
-      navigate('/login', { replace: true })
+      navigateRef.current('/login', { replace: true })
       return
     }
     setStatus('error')
-  }, [clearAuthenticatedUser, navigate, showToast, user.id])
+  }, [clearAuthenticatedUser, showToast, user.id])
 
   useEffect(() => {
     let active = true
@@ -350,7 +360,7 @@ export const VaultProvider = ({ children }) => {
     setStatus('locked')
     setIsLockAnimationVisible(true)
     setIsLockLandingVisible(true)
-    if (isRememberedOnDevice) {
+    if (isRememberedRef.current) {
       try {
         await removeTrustedVaultKey(user.id)
         setIsRememberedOnDevice(false)
@@ -363,7 +373,7 @@ export const VaultProvider = ({ children }) => {
     } else {
       setStorageWarning('')
     }
-  }, [isRememberedOnDevice, showToast, user.id])
+  }, [showToast, user.id])
   const finishLockAnimation = useCallback(() => setIsLockAnimationVisible(false), [])
 
   // Used when signing out: removes the device key without showing the lock screen.
