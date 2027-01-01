@@ -135,7 +135,7 @@ sequenceDiagram
   API-->>Browser: Public key metadata and encrypted wrappers, or no record
   User->>Browser: Set a separate vault passphrase
   Browser->>Browser: Generate random DEK, salt and vault recovery key
-  Browser->>Browser: PBKDF2 passphrase KEK; wrap DEK with passphrase and recovery key
+  Browser->>Browser: Derive passphrase KEK with PBKDF2, then wrap DEK with passphrase and recovery key
   Browser->>API: POST /api/store/key (wrappers and versioned metadata only)
   API->>Mongo: Store wrapped-key record
   Browser->>IDB: Store non-extractable CryptoKey when supported
