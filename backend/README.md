@@ -1,144 +1,99 @@
-# Keynest — Backend API Architecture & Documentation
+# Keynest Backend
 
-REST API for **Keynest Password Manager** built with Node.js, Express, MongoDB (Mongoose), and Redis (Upstash). The API handles account sessions and performs server-side vault password encryption. This is encryption at rest, not zero-knowledge or end-to-end encryption: the backend can access plaintext passwords while saving or revealing them.
+The backend is a Node.js/Express REST API using Mongoose for MongoDB and Upstash Redis for rate limiting and short-lived caches. It provides account/session routes, client-encrypted vault routes, and admin user-management routes.
 
----
+For the HLD, DFD, LLD, auth flow, encryption flow, and system boundaries, see the [architecture guide](../architecture.md).
 
-## 🏗️ Architecture Overview
+## Local development
 
-The backend uses a layered architecture separating routing, controller business logic, data models, security middlewares, and cryptographic utilities:
+Configure a private backend environment with a MongoDB URI and a JWT signing secret. Upstash credentials are required by the production environment validation; in development, rate limits can fall back to process-local memory when Redis is missing or unavailable.
 
-```
-backend/
-├── api/
-│   └── index.js             # Vercel Serverless Function entry point
-├── server.js                # Local dev server entry point (calls app.listen on port 7000)
-├── vercel.json              # Rewrites all requests (/(.*)) to api/index.js
-├── src/
-│   ├── index.js             # Express application setup, middlewares, router mounting & error handling
-│   ├── config/
-│   │   ├── clientOrigins.js # Allowed CORS domains (supports multiple web/dashboard origins)
-│   │   └── validateEnv.js   # Validates required environment secrets on boot
-│   ├── controllers/
-│   │   ├── auth.controllers.js   # User auth, registration, login, recovery code rotation, session
-│   │   ├── store.controllers.js  # Password vault CRUD, AES encryption flow, entry limit checks
-│   │   └── admin.controllers.js  # Admin user management, paginated user metrics, deletion cascades
-│   ├── db/
-│   │   └── connectDB.js     # Cached MongoDB connection handling (cold & warm start optimizations)
-│   ├── middlewares/
-│   │   ├── auth.middleware.js           # JWT verification from httpOnly cookie or Authorization header
-│   │   ├── admin.middleware.js          # Role-based access control (role === 'admin')
-│   │   ├── rateLimit.middleware.js      # General login brute-force prevention
-│   │   ├── adminLoginRateLimit.middleware.js # Isolated Redis-backed rate limiting for admin login
-│   │   └── csrf.middleware.js           # Origin / Referer and Fetch Metadata checks for CSRF defense
-│   ├── models/
-│   │   ├── user.model.js     # User accounts (email, bcrypt hash, tokenVersion, recoveryCodeHash)
-│   │   ├── store.model.js    # Vault records (readable website/email metadata, encrypted password and metadata)
-│   │   └── vaultKey.model.js # Encrypted user encryption keys
-│   └── utils/
-│       ├── encryption.js     # AES-256-GCM symmetric encryption/decryption routines
-│       ├── recoveryCode.js   # Cryptographically secure one-time recovery-code generation
-│       ├── authCookie.js     # Secure, httpOnly, sameSite cookie configuration
-│       ├── token.js          # JWT creation, signing, audience validation, and verification
-│       ├── vaultCache.js     # Optional Redis cache for vault metadata and encrypted entries
-│       ├── vaultEntryLimit.js# Atomic counter enforcement (max 10 entries per user)
-│       └── inputValidation.js# Strict input sanitation, email syntax, and password byte limitations
-└── tests/                   # Automated unit and integration test scripts
-```
-
----
-
-## 🔒 Security & Cryptographic Behavior
-
-### 1. Account Password Hashing
-* **Bcrypt 72-Byte Truncation Guard:** Bcrypt naturally ignores any bytes past byte 72. We enforce `Buffer.byteLength(password, 'utf8') <= 72` at the controller and validation level to prevent silent truncation attacks.
-* The Keynest account password is bcrypt-hashed because the application does not need to recover it.
-
-### 2. Vault Password Encryption
-* The frontend sends a saved website password to the backend over the API. In production, serve the app and API over HTTPS.
-* The backend unwraps that user's data-encryption key using the server-side `VAULT_KEY`, then encrypts the password with AES-256-GCM before storing it in MongoDB.
-* The database stores the encrypted password, IV, authentication tag, encryption version, and password length. Website and optional email are readable metadata.
-* When the user requests reveal, the backend decrypts only that record and returns its plaintext password. Therefore, the backend and anyone who compromises its runtime or master key may be able to access vault passwords.
-* This design protects against some database-only exposure when `VAULT_KEY` remains separate and secure. It is not end-to-end or zero-knowledge encryption.
-
-### 3. Atomic One-Time Recovery Code Rotation
-* When an account is registered or reset, a formatted one-time recovery code (e.g. `XXXX-XXXX-XXXX-XXXX`) is issued.
-* **Zero plaintext storage:** Only the bcrypt hash of the recovery code is stored in the database.
-* **Atomic Rotation:** When a password reset occurs via `POST /api/auth/forgot-password`, `User.findOneAndUpdate` atomically invalidates the old code hash and installs a new hash while incrementing `tokenVersion`, invalidating all active sessions.
-
-### 4. Per-User Vault Entry Limits
-* Free tier limits users to 10 stored credentials.
-* Enforced atomically with concurrency safeguards to prevent race-condition bypasses.
-
-### 5. Multi-Layer Rate Limiting
-* Uses **Upstash Redis** in production (with a bounded in-memory fallback for local dev).
-* Admin logins are restricted to **5 attempts per 15 minutes** keyed to IP and normalized email.
-
-### 6. Centralized Safe Error Handling
-* Express 5 centralized error middleware captures malformed JSON (400), payload overflow (413), and uncaught exceptions (500).
-* In production (`NODE_ENV=production`), internal stack traces and database error messages are redacted into clean, safe generic responses.
-
----
-
-## 🚀 Running Locally vs. Vercel Serverless
-
-### Local Development Mode
-Locally, the server runs continuously via `server.js`:
-```bash
+```sh
 npm install
-npm run start   # runs nodemon server.js on port 7000
+npm run start
 ```
-`server.js` connects to MongoDB once and keeps `app.listen(PORT)` alive.
 
-### Vercel Serverless Function Mode
-On Vercel, requests are executed on-demand through serverless lambdas:
-1. `vercel.json` rewrites all incoming requests to `api/index.js`.
-2. `api/index.js` acts as the serverless handler, invoking `connectDB()` before passing `(req, res)` directly to Express.
-3. `connectDB.js` inspects `mongoose.connection.readyState >= 1`. If warm, it reuses the existing socket connection instantly without reconnecting.
-4. `src/index.js` never calls `app.listen()` directly, ensuring serverless invocations terminate cleanly without 504 gateway timeouts.
+`npm run start` runs `nodemon server.js`; the server defaults to port `7000`. The frontend and dashboard Vite dev servers proxy `/api` to that local port.
 
----
+For production, configure the allowed client/admin origins and Upstash Redis credentials in the deployment environment. Never commit or publish actual environment values.
 
-## 📡 API Reference
+## API routes
 
-### Auth Endpoints (`/api/auth`)
-| Method | Route | Description | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Register new account and receive one-time recovery code | No |
-| `POST` | `/api/auth/login` | Authenticate user & attach secure `token` cookie | No |
-| `POST` | `/api/auth/logout` | Clear `token` cookie and invalidate session | Yes |
-| `GET` | `/api/auth/me` | Fetch currently authenticated user session | Yes |
-| `POST` | `/api/auth/forgot-password` | Reset password using recovery code; returns rotated code | No |
-| `POST` | `/api/auth/admin/change-password` | Change password for logged-in admin account | Admin |
-| `POST` | `/api/auth/admin/forgot-password` | Reset admin password using admin recovery code | No |
-| `DELETE` | `/api/auth/admin/profile` | Permanently delete admin account (requires current password) | Admin |
+All paths below are mounted below `/api`. Protected routes require a valid session and role where indicated.
 
-### Store / Vault Endpoints (`/api/store`)
-| Method | Route | Description | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/store` | Retrieve the active user's vault metadata; password plaintext is not included | Yes |
-| `POST` | `/api/store/create` | Encrypt and store a new website password and its metadata | Yes |
-| `GET` | `/api/store/:id/password` | Decrypt and return one requested password | Yes |
-| `PATCH` | `/api/store/:id` | Update an existing credential in place | Yes |
-| `DELETE` | `/api/store/:id` | Delete a stored credential by ID (IDOR protected) | Yes |
+### Account (`/auth`)
 
-### Admin Endpoints (`/api/admin`)
-| Method | Route | Description | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/admin/users` | List paginated users with vault statistics (cached in Redis) | Admin |
-| `DELETE` | `/api/admin/users/:id` | Cascade delete a user account and all associated vault records | Admin |
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/auth/register` | Create account; return one-time account recovery code |
+| `POST` | `/auth/login` | Verify account credentials and set session cookie |
+| `POST` | `/auth/logout` | Invalidate session and clear cookie |
+| `GET` | `/auth/me` | Return the current authenticated account |
+| `POST` | `/auth/forgot-password` | Reset a user password using account recovery code; rotate that code |
+| `POST` | `/auth/admin/forgot-password` | Admin account password reset |
+| `POST` | `/auth/recovery-code` | Rotate account recovery code for signed-in user |
+| `POST` | `/auth/change-password` | Change signed-in user account password |
+| `POST` | `/auth/admin/change-password` | Change signed-in admin account password |
+| `DELETE` | `/auth/account` | Delete own user account and associated vault records |
+| `DELETE` | `/auth/admin/profile` | Delete own admin profile |
 
----
+### Vault (`/store`)
 
-## 🧪 Testing
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/store/key` | Read the signed-in user's wrapped-key metadata |
+| `POST` | `/store/key` | Create wrapped-key metadata once |
+| `PUT` | `/store/key` | Update wrapped-key metadata using key-version check |
+| `GET` | `/store` | List encrypted entry names, passwords, and optional emails (legacy plaintext names may be returned for older entries) |
+| `POST` | `/store/create` | Create an entry with client-encrypted name, password, and optional email |
+| `PATCH` | `/store/:id` | Update an owned entry |
+| `DELETE` | `/store/:id` | Delete an owned entry |
 
-Run the full automated test suite (mocking database and Redis connections):
-```bash
+The API does not include a vault plaintext-reveal route. It validates encrypted envelopes and owner-scopes records; decryption/reveal occurs in the browser.
+
+### Admin (`/admin`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/admin/users?page=1&limit=10` | Admin-only paginated user list and vault entry counts |
+| `DELETE` | `/admin/users/:id` | Admin-only deletion of a user and associated vault data |
+
+The admin API returns account-level fields and entry counts, not entry contents or ciphertext.
+
+## Data and security behavior
+
+- Account passwords and account recovery codes are stored as bcrypt hashes. Account recovery codes are shown once and rotated when used or reissued.
+- Login uses a signed JWT in an HttpOnly cookie. Production cookie settings include `Secure`; `SameSite` is `Lax`. Protected requests verify token signature/version and load the current user from MongoDB.
+- State-changing auth routes check request origin/CSRF conditions and use rate-limit middleware. Vault routes also apply per-user write/read limits and an entry-count limit.
+- Vault names, passwords, and optional emails are encrypted client-side using Web Crypto AES-GCM. The frontend decrypts names locally for search. Older records can retain a plaintext name until the name is updated; updating it stores the encrypted name and removes the old plaintext field.
+- The vault-key record stores a PBKDF2-SHA-256 passphrase wrapper and separate recovery-key wrapper for the DEK, plus salt, key-check, and version metadata. The raw passphrase, DEK, and recovery key are not fields in the MongoDB schema.
+- `GET /store` uses a 30-second per-user Upstash Redis cache for approved entry fields, including encrypted names for new/updated entries. Older records can still contribute a plaintext legacy name. On cache miss or Redis read failure it reads MongoDB; mutations and account deletion bump the cache version.
+- Admin user-list responses have a separate 30-second Redis cache. These account-level records include user names/emails/dates/counts and should be treated as personal data.
+- Data-source logs label MongoDB versus Redis-cache reads in non-production. Request bodies and secret values are not intended to be logged.
+- Rate-limit IP identification uses the request IP by default. The Vercel proxies can forward Vercel's `x-real-ip` as `x-client-ip` with `x-proxy-secret`; the backend trusts that forwarded value only when `PROXY_SHARED_SECRET` matches. Configure that secret consistently for visitor-specific limits behind the proxies; without it, requests can share the proxy's connection IP.
+- Production environment validation requires MongoDB, a sufficiently long JWT secret, configured origins, and Upstash Redis settings. Code configuration alone does not verify deployed backups, access controls, or frontend security headers.
+
+## Source layout
+
+```text
+api/index.js                    # Vercel handler
+server.js                       # Local server startup
+src/
+  config/                       # Allowed origins and environment validation
+  controllers/                  # Auth, vault, and admin request logic
+  db/                           # MongoDB connection reuse
+  middlewares/                  # Authentication, role, CSRF, rate limits
+  models/                       # User, entry, and wrapped-key schemas
+  routes/                       # HTTP route definitions
+  utils/                        # Cookies, tokens, cache, validation, entry limits, trusted proxy IP
+tests/                          # Backend unit/controller tests
+```
+
+## Commands
+
+```sh
+npm run start
 npm test
 ```
-All 40+ unit and integration tests verify:
-* Bcrypt 72-byte buffer limits
-* Atomic recovery code generation & single-use guarantee
-* IDOR prevention across vault records
-* Centralized error handler response formats
-* Rate limiting & CSRF validation
+
+The backend package defines a test script but no separate lint or build script.

@@ -1,93 +1,57 @@
-# Keynest — Monorepo Architecture & Project Overview
+# Keynest
 
-**Keynest** is a password manager with a React web app and a server-mediated vault API. Vault passwords are encrypted by the backend with AES-256-GCM before they are stored in MongoDB. This is encryption at rest, not end-to-end or zero-knowledge encryption: the backend can access plaintext passwords while saving or revealing them.
+Keynest is a password manager project with a user-facing web app, an Express API, and a separate admin dashboard. A browser extension directory is also present, but it is currently a scaffold and does not yet save or autofill credentials.
 
----
+## Architecture
 
-## 🏛️ High-Level System Architecture
+The user app encrypts saved entry names, passwords, and optional email addresses in the browser before sending them to the API. MongoDB stores ciphertext and wrapped vault-key metadata; older entries may still have a plaintext name until the name is edited. The backend also uses Upstash Redis for rate limiting and short-lived response caches.
 
-The project is structured as an integrated multi-project monorepo containing the REST API backend, the public client web application, and the administrative console:
+The architecture guide has the system diagrams (HLD, DFD, LLD), auth and vault request flows, data visibility, and current security boundaries:
 
-```mermaid
-flowchart TD
-    Client["Client Web App (frontend)
-    React 19 + Tailwind v4"]
-    Dashboard["Admin Console (dashboard)
-    React 19 + Tailwind v4"]
-    Backend["Backend API (backend)
-    Node.js + Express 5"]
-    Mongo[("MongoDB
-    Encrypted Passwords, Users & Wrapped Vault Keys")]
-    Redis[("Upstash Redis
-    Rate Limits & Admin Cache")]
+**[Read the architecture guide](architecture.md)**
 
-    Client -- "HTTPS / Cookie Credentials" --> Backend
-    Dashboard -- "HTTPS / Cookie Credentials (role: admin)" --> Backend
-    Backend -- "Mongoose ODM" --> Mongo
-    Backend -- "REST / TCP" --> Redis
-```
+## Project directories
 
----
+| Directory | Purpose | Documentation |
+|---|---|---|
+| `frontend/` | User registration/login and encrypted vault UI | [Frontend README](frontend/README.md) |
+| `backend/` | Express API, account/session logic, vault metadata/ciphertext API | [Backend README](backend/README.md) |
+| `dashboard/` | Admin login, overview, paginated user listing, account deletion | [Dashboard README](dashboard/README.md) |
+| `keynest-extension/` | WXT extension scaffold; credential save/autofill is not implemented | [Extension README](keynest-extension/README.md) |
 
-## 📁 Repository Structure
+## Run locally
 
-```
-Password Manager/
-├── backend/            # Express 5 REST API, cryptographic utilities & MongoDB models
-├── frontend/           # Client web application (User Landing, Auth, and Password Vault)
-├── dashboard/          # Privileged Admin console for user management & platform auditing
-├── keynest-extension/  # Cross-browser extension (WXT + TypeScript)
-└── README.md           # Master repository documentation
-```
+Use separate terminals. Start MongoDB and configure the backend environment first; do not commit environment files or credentials.
 
----
-
-## 📦 Project Summaries & Documentation Links
-
-| Component | Tech Stack | Port (Dev) | Description | README |
-| :--- | :--- | :--- | :--- | :--- |
-| **Backend** | Node.js, Express 5, MongoDB, Upstash | `7000` | API for account/session management and server-side AES-256-GCM vault encryption. Passwords are encrypted at rest; the backend can decrypt them for reveal requests. | [Backend README](backend/README.md) |
-| **Frontend** | React 19, Vite, Tailwind v4, React Router 7 | `5173` | User-facing application for account access and vault management. It sends vault passwords to the backend over the API. | [Frontend README](frontend/README.md) |
-| **Dashboard** | React 19, Vite, Tailwind v4, Lucide React | `5174` | Admin dashboard for account-level metrics and user management. Admin endpoints do not return vault password records. | [Dashboard README](dashboard/README.md) |
-| **Extension** | WXT, React, TypeScript | — | Early scaffold only; authentication, credential detection, saving, and autofill are not implemented yet. | [Extension README](keynest-extension/README.md) |
-
----
-
-## 🚀 Quick Start Guide
-
-### 1. Start Backend API
-```bash
+```sh
 cd backend
 npm install
 npm run start
 ```
-*API will run on `http://localhost:7000`.*
 
-### 2. Start Frontend Web App
-```bash
+In another terminal:
+
+```sh
 cd frontend
 npm install
 npm run dev
 ```
-*App will launch on `http://localhost:5173`.*
 
-### 3. Start Admin Dashboard
-```bash
+Optional admin dashboard, in another terminal:
+
+```sh
 cd dashboard
 npm install
 npm run dev
 ```
-*Dashboard will launch on `http://localhost:5174`.*
 
----
+The backend defaults to port `7000`. The user frontend's Vite proxy forwards `/api` to `http://localhost:7000`; the dashboard development server uses port `5174` and the same API target.
 
-## 🔒 Security Model (Current Implementation)
+## Configuration overview
 
-* **Vault password encryption at rest:** The browser sends the password to the backend in an API request. The backend encrypts it with AES-256-GCM using a per-user data-encryption key before MongoDB storage. The backend unwraps that key using the server-side `VAULT_KEY`, so it can decrypt passwords during save/reveal operations. This is not zero-knowledge or end-to-end encryption.
-* **Metadata visibility:** Website names, optional sign-in emails, password-strength status, and password length are stored as readable metadata. The encrypted password itself is not returned in vault-list responses; reveal returns only the requested password.
-* **Account password vs. vault password:** The Keynest account password is bcrypt-hashed. A saved website password is reversibly encrypted because the app must be able to reveal it.
-* **HttpOnly session cookies:** The session JWT is normally carried in an HttpOnly cookie. This prevents scripts from directly reading the cookie, but does not make the app immune to XSS or stop injected scripts from making authenticated requests.
-* **Recovery codes and role checks:** Recovery codes are stored as hashes and rotated on reset. Admin routes use role checks and do not return vault password records; this is an API boundary, not a claim that the server operator cannot access vault data.
-* **Production requirements:** Use HTTPS and protect `VAULT_KEY` separately from the database. Deployment settings and secret handling must be verified in the target environment.
+- Backend requires a MongoDB URI and a JWT signing secret. Production additionally validates client/admin origins and Upstash Redis URL/token.
+- The frontend and dashboard Vercel API proxies use `BACKEND_URL` to reach the backend.
+- For visitor-IP rate limits through those proxies, configure the same `PROXY_SHARED_SECRET` in each proxy deployment and the backend. Without it, the backend falls back to the proxy connection IP.
+- Keep all actual values in private local/deployment environment configuration. Never paste secrets into docs, issues, or commits.
 
-For the detailed current assessment and limitations, see [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+For component-specific commands and routes, see the linked READMEs. The documentation describes the repository implementation; it does not certify production deployment settings or provider configuration.
