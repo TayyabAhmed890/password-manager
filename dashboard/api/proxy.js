@@ -80,6 +80,15 @@ export const createApiProxy = ({
     headers.set(normalizedName, normalizedValue)
   }
 
+  // Never pass these through from the browser; set them from what Vercel reports.
+  headers.delete('x-proxy-secret')
+  headers.delete('x-client-ip')
+  const clientIp = request.headers?.['x-real-ip']
+  if (process.env.PROXY_SHARED_SECRET && clientIp) {
+    headers.set('x-proxy-secret', process.env.PROXY_SHARED_SECRET)
+    headers.set('x-client-ip', clientIp)
+  }
+
   let body
   if (!['GET', 'HEAD'].includes(method) && request.body !== undefined) {
     if (typeof request.body === 'string' || Buffer.isBuffer(request.body)) {

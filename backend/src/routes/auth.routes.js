@@ -1,4 +1,5 @@
 const express = require("express");
+const getClientIp = require("../utils/clientIp");
 
 const {
   register,
@@ -39,7 +40,7 @@ const loginAccountRateLimit = createRateLimit({
   limit: 5,
   window: "15 m",
   identifier: (req) =>
-    `${req.ip || req.socket.remoteAddress || "unknown"}:${normalizeEmailIdentifier(req)}`,
+    `${getClientIp(req)}:${normalizeEmailIdentifier(req)}`,
 });
 const recoveryRateLimit = createRateLimit({
   name: "recovery",
@@ -51,7 +52,7 @@ const recoveryAccountRateLimit = createRateLimit({
   limit: 3,
   window: "5 m",
   identifier: (req) =>
-    `${req.ip || req.socket.remoteAddress || "unknown"}:${normalizeEmailIdentifier(req)}`,
+    `${getClientIp(req)}:${normalizeEmailIdentifier(req)}`,
 });
 const accountSecurityRateLimit = createRateLimit({
   name: "account-security",

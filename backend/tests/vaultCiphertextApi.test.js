@@ -62,7 +62,8 @@ async function runTests() {
   let selectedFields;
   const encryptedEntry = {
     _id: "670b00000000000000000002",
-    website: "Example",
+    websiteCiphertext: "W".repeat(52),
+    websiteIv: "X".repeat(16),
     ciphertext: "A".repeat(64),
     iv: "B".repeat(16),
     emailCiphertext: "H".repeat(52),
@@ -93,7 +94,9 @@ async function runTests() {
   assert.equal(selectedFields.split(" ").includes("password"), false);
   assert.deepEqual(listRequest.getBody().data[0], {
     id: encryptedEntry._id,
-    website: encryptedEntry.website,
+    website: null,
+    websiteCiphertext: encryptedEntry.websiteCiphertext,
+    websiteIv: encryptedEntry.websiteIv,
     ciphertext: encryptedEntry.ciphertext,
     iv: encryptedEntry.iv,
     emailCiphertext: encryptedEntry.emailCiphertext,

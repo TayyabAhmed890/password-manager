@@ -73,7 +73,8 @@ async function runTests() {
   assert.equal(lastFilter, undefined);
 
   const updatedCiphertext = createContext(ownerId, entryId, {
-    website: " Example Vault ",
+    websiteCiphertext: "W".repeat(52),
+    websiteIv: "X".repeat(16),
     ciphertext: "C".repeat(64),
     iv: "D".repeat(16),
     cryptoVersion: 3,
@@ -82,17 +83,24 @@ async function runTests() {
   assert.equal(updatedCiphertext.getStatus(), 200);
   assert.equal(lastFilter.userId, ownerId);
   assert.deepEqual(lastUpdate.$set, {
-    website: "Example Vault",
+    websiteCiphertext: "W".repeat(52),
+    websiteIv: "X".repeat(16),
     ciphertext: "C".repeat(64),
     iv: "D".repeat(16),
     cryptoVersion: 3,
   });
   assert.equal(updatedCiphertext.getBody().data.email, undefined);
 
-  const nameOnlyUpdate = createContext(ownerId, entryId, { website: "Renamed" });
+  const plainName = createContext(ownerId, entryId, { website: "Renamed" });
+  await updatePassword(plainName.req, plainName.res);
+  assert.equal(plainName.getStatus(), 400);
+
+  const newName = { websiteCiphertext: "Y".repeat(52), websiteIv: "Z".repeat(16), cryptoVersion: 3 };
+  const nameOnlyUpdate = createContext(ownerId, entryId, newName);
   await updatePassword(nameOnlyUpdate.req, nameOnlyUpdate.res);
   assert.equal(nameOnlyUpdate.getStatus(), 200);
-  assert.deepEqual(lastUpdate.$set, { website: "Renamed" });
+  assert.deepEqual(lastUpdate.$set, newName);
+  assert.deepEqual(lastUpdate.$unset, { website: 1 });
 
   // Email can change or be removed without touching the password.
   const removeEmail = createContext(ownerId, entryId, {

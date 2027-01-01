@@ -7,11 +7,19 @@ const passwordSchema = new mongoose.Schema(
       ref: "user",
       required: true,
     },
+    // Legacy plain name. New entries only store the encrypted one below.
     website: {
       type: String,
-      required: true,
       trim: true,
       maxlength: 255,
+    },
+    websiteCiphertext: {
+      type: String,
+      maxlength: 1500,
+    },
+    websiteIv: {
+      type: String,
+      match: /^[A-Za-z0-9_-]{16}$/,
     },
     ciphertext: {
       type: String,

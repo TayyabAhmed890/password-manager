@@ -13,25 +13,10 @@ import { useAuth } from '../../../app/useAuth'
 import { useVaultToast } from '../components/useVaultToast'
 import { useVault } from '../components/useVault'
 
-const CreatePasswordPage = () => {
-  const navigate = useNavigate()
-  const { clearAuthenticatedUser, user } = useAuth()
-  const { dek, lockVault } = useVault()
-  const { showToast } = useVaultToast()
-  const [website, setWebsite] = useState('')
-  const [email, setEmail] = useState('')
-  const [isEmailEnabled, setIsEmailEnabled] = useState(false)
-  const [password, setPassword] = useState('')
-  const [fieldErrors, setFieldErrors] = useState({})
-  const [errorMessage, setErrorMessage] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isVaultUsageLoading, setIsVaultUsageLoading] = useState(true)
-  const [vaultCount, setVaultCount] = useState(null)
-  const [maxEntries, setMaxEntries] = useState(10)
-  const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
+// Owns its own timers: typing must not re-render the whole form on every letter.
+const TypedWord = () => {
   const [typedHeadingWord, setTypedHeadingWord] = useState('secret')
   const [isHeadingWordPaused, setIsHeadingWordPaused] = useState(true)
-  const passwordStrength = password ? getPasswordStrength(password) : null
 
   useEffect(() => {
     const words = ['secret', 'password']
@@ -75,6 +60,36 @@ const CreatePasswordPage = () => {
       window.clearTimeout(timeout)
     }
   }, [])
+
+  return (
+    <span aria-hidden="true">
+      {typedHeadingWord}
+      <span
+        className={`ml-px inline-block h-[0.8em] border-r-2 border-current align-[-0.06em] ${
+          isHeadingWordPaused ? 'typewriter-cursor-blink' : ''
+        }`}
+      />
+    </span>
+  )
+}
+
+const CreatePasswordPage = () => {
+  const navigate = useNavigate()
+  const { clearAuthenticatedUser, user } = useAuth()
+  const { dek, lockVault } = useVault()
+  const { showToast } = useVaultToast()
+  const [website, setWebsite] = useState('')
+  const [email, setEmail] = useState('')
+  const [isEmailEnabled, setIsEmailEnabled] = useState(false)
+  const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isVaultUsageLoading, setIsVaultUsageLoading] = useState(true)
+  const [vaultCount, setVaultCount] = useState(null)
+  const [maxEntries, setMaxEntries] = useState(10)
+  const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
+  const passwordStrength = password ? getPasswordStrength(password) : null
 
   useEffect(() => {
     let active = true
@@ -142,6 +157,7 @@ const CreatePasswordPage = () => {
         user.id,
         id,
         {
+          name: website.trim(),
           ...(isEmailEnabled && email.trim() ? { email: email.trim() } : {}),
           password,
         },
@@ -149,7 +165,6 @@ const CreatePasswordPage = () => {
       )
       await createVaultEntry({
         id,
-        website: website.trim(),
         ...encrypted,
       })
       navigate('/passwords', {
@@ -210,14 +225,7 @@ const CreatePasswordPage = () => {
           className="mt-1 text-3xl font-semibold tracking-[-0.04em] font-space text-neutral-950 sm:text-4xl"
         >
           Add a{' '}
-          <span aria-hidden="true">
-            {typedHeadingWord}
-            <span
-              className={`ml-px inline-block h-[0.8em] border-r-2 border-current align-[-0.06em] ${
-                isHeadingWordPaused ? 'typewriter-cursor-blink' : ''
-              }`}
-            />
-          </span>
+          <TypedWord />
         </h1>
       </div>
 

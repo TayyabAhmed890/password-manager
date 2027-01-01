@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { Redis } = require("@upstash/redis");
 const { Ratelimit } = require("@upstash/ratelimit");
+const getClientIp = require("../utils/clientIp");
 
 const limiters = new Map();
 const localBuckets = new Map();
@@ -83,7 +84,7 @@ const createRateLimit = ({
   name,
   limit,
   window,
-  identifier = (req) => req.ip || req.socket.remoteAddress || "unknown",
+  identifier = (req) => getClientIp(req),
 }) => async (req, res, next) => {
   try {
     const identifierValue = identifier(req);

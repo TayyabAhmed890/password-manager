@@ -782,6 +782,7 @@ const deleteOwnAccount = async (req, res) => {
     });
 
     await invalidateVaultEntriesCache(req.user.id);
+    await invalidateAdminUsersCache();
     clearAuthCookie(res);
     return res.status(200).json({
       success: true,

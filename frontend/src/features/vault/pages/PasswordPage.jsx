@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Edit3, Eye, EyeOff, LoaderCircle, LockKeyhole, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
@@ -6,7 +6,7 @@ import { useAuth } from '../../../app/useAuth'
 import { deleteVaultEntry, getVaultEntries } from '../api/vaultApi'
 import UpdateVaultPasswordDialog from '../components/UpdateVaultPasswordDialog'
 import { useVaultToast } from '../components/useVaultToast'
-import { decryptVaultEmail, decryptVaultPassword } from '../crypto/vaultCrypto'
+import { decryptVaultEmail, decryptVaultName, decryptVaultPassword } from '../crypto/vaultCrypto'
 import { createExpiringSecrets } from '../utils/expiringSecrets'
 import { filterVaultEntries } from '../utils/vaultEntryFilters'
 import { getPasswordStrength } from '../utils/passwordStrength'
@@ -16,6 +16,19 @@ const MAX_VAULT_ENTRIES = 10
 const REVEAL_DURATION_MS = 30_000
 // Fixed length, so the mask gives no hint about the real password.
 const PASSWORD_MASK = '•'.repeat(10)
+
+// Owns its own timer so the rotating word does not re-render the whole list.
+const RotatingLabel = ({ words }) => {
+  const [showSecrets, setShowSecrets] = useState(false)
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setShowSecrets((current) => !current), 3500)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const word = words[showSecrets ? 1 : 0]
+  return <span key={word} className="vault-add-label inline-block">{word}</span>
+}
 
 const VaultEntrySkeleton = ({ item }) => {
   const hasEmail = item !== 1
@@ -76,19 +89,19 @@ const PasswordPage = () => {
   const [mobileDeleteEntry, setMobileDeleteEntry] = useState(null)
   const [editingEntry, setEditingEntry] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
-  const [showSecretAddLabel, setShowSecretAddLabel] = useState(false)
   const visibleEntries = useMemo(
     () => filterVaultEntries(entries, searchTerm, emailFilter),
     [emailFilter, entries, searchTerm]
   )
   const hasActiveFilters = Boolean(searchTerm.trim()) || emailFilter !== 'all'
 
+  // A decrypt that finishes after leaving the page must not keep the password.
+  const isMounted = useRef(false)
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      setShowSecretAddLabel((current) => !current)
-    }, 3500)
-
-    return () => window.clearInterval(interval)
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
   }, [])
 
   useEffect(() => () => secrets.clear(), [secrets])
@@ -110,7 +123,11 @@ const PasswordPage = () => {
     const fetchEntries = async () => {
       try {
         const result = await getVaultEntries()
-        // Only emails are decrypted for the list.
+        // Names and emails are decrypted for the list and search, never passwords.
+        const namedEntries = await Promise.all(result.data.map(async (entry) => ({
+          ...entry,
+          website: await decryptVaultName(user.id, entry, dek).catch(() => 'Unreadable entry'),
+        })))
         const emailResults = await Promise.all(result.data.map(async (entry) => {
           try {
             return [entry.id, await decryptVaultEmail(user.id, entry, dek)]
@@ -120,7 +137,7 @@ const PasswordPage = () => {
         }))
         if (active) {
           setErrorMessage('')
-          setEntries(result.data)
+          setEntries(namedEntries)
           setEmails(Object.fromEntries(emailResults.filter(([, email]) => email !== null)))
           setEmailErrors(Object.fromEntries(emailResults.filter(([, email]) => email === null).map(([id]) => [id, true])))
           secrets.clear()
@@ -167,7 +184,8 @@ const PasswordPage = () => {
     setRevealingId(entry.id)
     setErrorMessage('')
     try {
-      secrets.reveal(entry.id, await decryptVaultPassword(user.id, entry, dek))
+      const password = await decryptVaultPassword(user.id, entry, dek)
+      if (isMounted.current) secrets.reveal(entry.id, password)
     } catch {
       const message = 'We could not decrypt this entry in your browser. The saved ciphertext was not changed.'
       setErrorMessage(message)
@@ -190,6 +208,12 @@ const PasswordPage = () => {
       showToast('Password removed from your vault.')
     } catch (error) {
       if (await handleExpiredSession(error)) return
+      // Already deleted elsewhere: reload so the stale row disappears.
+      if (error instanceof AuthApiError && error.status === 404) {
+        setConfirmDeleteId('')
+        setMobileDeleteEntry(null)
+        setRefreshVersion((current) => current + 1)
+      }
       const message = getAuthErrorMessage(
         error,
         'We could not delete this password. Please try again.',
@@ -213,7 +237,8 @@ const PasswordPage = () => {
 
   const handlePasswordUpdated = ({ entry: updated, email }) => {
     setEntries((current) => current.map((entry) =>
-      entry.id === updated.id ? { ...entry, ...updated } : entry
+      // The server has no readable name, so keep the decrypted one.
+      entry.id === updated.id ? { ...entry, ...updated, website: entry.website } : entry
     ))
     setEmails((current) => ({ ...current, [updated.id]: email }))
     secrets.hide(updated.id)
@@ -259,12 +284,7 @@ const PasswordPage = () => {
             <Plus size={17} aria-hidden="true" />
             <span className="sm:hidden">Add</span>
             <span className="hidden w-[8em] whitespace-nowrap sm:inline-block">
-              <span
-                key={showSecretAddLabel ? 'secret' : 'password'}
-                className="vault-add-label inline-block"
-              >
-                {showSecretAddLabel ? 'Add a secret' : 'Add a password'}
-              </span>
+              <RotatingLabel words={['Add a password', 'Add a secret']} />
             </span>
           </Link>
         )}
@@ -286,12 +306,7 @@ const PasswordPage = () => {
             >
               Saved{' '}
               <span aria-hidden="true" className="inline-block w-[5.5em] whitespace-nowrap">
-                <span
-                  key={showSecretAddLabel ? 'secrets' : 'passwords'}
-                  className="vault-add-label inline-block"
-                >
-                  {showSecretAddLabel ? 'secrets' : 'passwords'}
-                </span>
+                <RotatingLabel words={['passwords', 'secrets']} />
               </span>
             </h2>
             {!isLoading && (

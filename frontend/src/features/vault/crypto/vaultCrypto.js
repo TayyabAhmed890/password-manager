@@ -458,7 +458,18 @@ export const encryptVaultEmail = async (userId, entryId, email, dek) => {
   return { emailCiphertext: ciphertext, emailIv: iv }
 }
 
-export const encryptVaultEntry = async (userId, entryId, { email = '', password }, dek) => ({
+export const encryptVaultName = async (userId, entryId, name, dek) => {
+  validateIdentity(userId)
+  validateEntryId(entryId)
+  if (typeof name !== 'string' || !name.trim() || name.length > 255) {
+    throw new TypeError('Vault entry name is invalid.')
+  }
+  const { ciphertext, iv } = await encryptText(name, createEntryData('name', userId, entryId), dek)
+  return { websiteCiphertext: ciphertext, websiteIv: iv }
+}
+
+export const encryptVaultEntry = async (userId, entryId, { name, email = '', password }, dek) => ({
+  ...await encryptVaultName(userId, entryId, name, dek),
   ...await encryptVaultPassword(userId, entryId, password, dek),
   ...await encryptVaultEmail(userId, entryId, email, dek),
   cryptoVersion: ENTRY_VERSION,
@@ -475,6 +486,18 @@ const validateStoredEntry = (userId, entry) => {
 export const decryptVaultPassword = async (userId, entry, dek) => {
   validateStoredEntry(userId, entry)
   return decryptText(entry.ciphertext, entry.iv, createEntryData('password', userId, entry.id), dek)
+}
+
+export const decryptVaultName = async (userId, entry, dek) => {
+  validateStoredEntry(userId, entry)
+  // Entries saved before names were encrypted still carry a plain one.
+  if (!entry.websiteCiphertext) return entry.website || ''
+  return decryptText(
+    entry.websiteCiphertext,
+    entry.websiteIv,
+    createEntryData('name', userId, entry.id),
+    dek
+  )
 }
 
 export const decryptVaultEmail = async (userId, entry, dek) => {
