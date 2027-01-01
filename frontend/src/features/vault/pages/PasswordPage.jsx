@@ -6,7 +6,7 @@ import { useAuth } from '../../../app/useAuth'
 import { deleteVaultEntry, getVaultEntries } from '../api/vaultApi'
 import UpdateVaultPasswordDialog from '../components/UpdateVaultPasswordDialog'
 import { useVaultToast } from '../components/useVaultToast'
-import { decryptVaultEmail, decryptVaultPassword } from '../crypto/vaultCrypto'
+import { decryptVaultEmail, decryptVaultName, decryptVaultPassword } from '../crypto/vaultCrypto'
 import { createExpiringSecrets } from '../utils/expiringSecrets'
 import { filterVaultEntries } from '../utils/vaultEntryFilters'
 import { getPasswordStrength } from '../utils/passwordStrength'
@@ -123,7 +123,11 @@ const PasswordPage = () => {
     const fetchEntries = async () => {
       try {
         const result = await getVaultEntries()
-        // Only emails are decrypted for the list.
+        // Names and emails are decrypted for the list and search, never passwords.
+        const namedEntries = await Promise.all(result.data.map(async (entry) => ({
+          ...entry,
+          website: await decryptVaultName(user.id, entry, dek).catch(() => 'Unreadable entry'),
+        })))
         const emailResults = await Promise.all(result.data.map(async (entry) => {
           try {
             return [entry.id, await decryptVaultEmail(user.id, entry, dek)]
@@ -133,7 +137,7 @@ const PasswordPage = () => {
         }))
         if (active) {
           setErrorMessage('')
-          setEntries(result.data)
+          setEntries(namedEntries)
           setEmails(Object.fromEntries(emailResults.filter(([, email]) => email !== null)))
           setEmailErrors(Object.fromEntries(emailResults.filter(([, email]) => email === null).map(([id]) => [id, true])))
           secrets.clear()
@@ -233,7 +237,8 @@ const PasswordPage = () => {
 
   const handlePasswordUpdated = ({ entry: updated, email }) => {
     setEntries((current) => current.map((entry) =>
-      entry.id === updated.id ? { ...entry, ...updated } : entry
+      // The server has no readable name, so keep the decrypted one.
+      entry.id === updated.id ? { ...entry, ...updated, website: entry.website } : entry
     ))
     setEmails((current) => ({ ...current, [updated.id]: email }))
     secrets.hide(updated.id)

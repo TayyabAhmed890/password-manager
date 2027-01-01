@@ -11,6 +11,8 @@ const cloneVaultEntries = (result) => {
     data: result.data.map((entry) => ({
       id: entry.id,
       website: entry.website,
+      websiteCiphertext: entry.websiteCiphertext,
+      websiteIv: entry.websiteIv,
       ciphertext: entry.ciphertext,
       iv: entry.iv,
       emailCiphertext: entry.emailCiphertext,

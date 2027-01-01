@@ -17,6 +17,7 @@ const {
 
 const MAX_CIPHERTEXT_LENGTH = 20000;
 const MAX_EMAIL_CIPHERTEXT_LENGTH = 2000;
+const MAX_NAME_CIPHERTEXT_LENGTH = 1500;
 const ENTRY_VERSION = 3;
 const KDF = "PBKDF2-SHA-256";
 const KDF_ITERATIONS = 600000;
@@ -30,7 +31,8 @@ const KEY_FIELDS = [
   "keyCheck",
 ];
 const UPDATE_FIELDS = [
-  "website",
+  "websiteCiphertext",
+  "websiteIv",
   "ciphertext",
   "iv",
   "emailCiphertext",
@@ -85,15 +87,17 @@ const validEmailEnvelope = ({ emailCiphertext, emailIv }) =>
     emailCiphertext.length <= MAX_EMAIL_CIPHERTEXT_LENGTH &&
     isBase64Url(emailIv, 16));
 
-const normalizeWebsite = (value) =>
-  typeof value === "string" ? value.trim() : "";
+// The entry name arrives encrypted; the server never sees it.
+const validNameEnvelope = ({ websiteCiphertext, websiteIv }) =>
+  validCiphertext(websiteCiphertext) &&
+  websiteCiphertext.length <= MAX_NAME_CIPHERTEXT_LENGTH &&
+  isBase64Url(websiteIv, 16);
 
 const validateEntryPayload = (body) =>
   hasOnlyFields(body, ENTRY_FIELDS) &&
   typeof body.id === "string" &&
   /^[a-f\d]{24}$/i.test(body.id) &&
-  normalizeWebsite(body.website).length > 0 &&
-  normalizeWebsite(body.website).length <= 255 &&
+  validNameEnvelope(body) &&
   validCiphertext(body.ciphertext) &&
   isBase64Url(body.iv, 16) &&
   validEmailEnvelope(body) &&
@@ -104,25 +108,18 @@ const validateEntryPayload = (body) =>
 const validatePartialEntryPayload = (body) => {
   if (!hasOnlyFields(body, UPDATE_FIELDS)) return false;
 
-  if (
-    body.website !== undefined &&
-    (normalizeWebsite(body.website).length === 0 ||
-      normalizeWebsite(body.website).length > 255)
-  ) {
-    return false;
-  }
-
   const hasPassword = body.ciphertext !== undefined || body.iv !== undefined;
   const hasEmail = body.emailCiphertext !== undefined || body.emailIv !== undefined;
 
-  if (!hasPassword && !hasEmail) {
-    return body.cryptoVersion === undefined && body.website !== undefined;
-  }
+  const hasName = body.websiteCiphertext !== undefined || body.websiteIv !== undefined;
+
+  if (!hasPassword && !hasEmail && !hasName) return false;
 
   return (
     body.cryptoVersion === ENTRY_VERSION &&
     (!hasPassword || (validCiphertext(body.ciphertext) && isBase64Url(body.iv, 16))) &&
-    (!hasEmail || validEmailEnvelope(body))
+    (!hasEmail || validEmailEnvelope(body)) &&
+    (!hasName || validNameEnvelope(body))
   );
 };
 
@@ -139,7 +136,10 @@ const keyResponse = (record) => ({
 
 const entryResponse = (entry) => ({
   id: entry._id,
-  website: entry.website,
+  // Plain name, only present on entries saved before names were encrypted.
+  website: entry.website ?? null,
+  websiteCiphertext: entry.websiteCiphertext ?? null,
+  websiteIv: entry.websiteIv ?? null,
   ciphertext: entry.ciphertext,
   iv: entry.iv,
   emailCiphertext: entry.emailCiphertext ?? null,
@@ -254,7 +254,7 @@ const getPasswords = async (req, res) => {
     }
 
     const entries = await Password.find({ userId: req.user.id })
-      .select("_id website ciphertext iv emailCiphertext emailIv cryptoVersion createdAt updatedAt")
+      .select("_id website websiteCiphertext websiteIv ciphertext iv emailCiphertext emailIv cryptoVersion createdAt updatedAt")
       .sort({ createdAt: -1, _id: -1 })
       .lean();
 
@@ -295,7 +295,8 @@ const createPassword = async (req, res) => {
         [{
           _id: body.id,
           userId,
-          website: normalizeWebsite(body.website),
+          websiteCiphertext: body.websiteCiphertext,
+          websiteIv: body.websiteIv,
           ciphertext: body.ciphertext,
           iv: body.iv,
           emailCiphertext: body.emailCiphertext,
@@ -352,15 +353,18 @@ const updatePassword = async (req, res) => {
   }
 
   const updates = {};
-  if (body.website !== undefined) updates.website = normalizeWebsite(body.website);
-  for (const field of UPDATE_FIELDS.filter((name) => name !== "website")) {
+  for (const field of UPDATE_FIELDS) {
     if (body[field] !== undefined) updates[field] = body[field];
   }
 
   try {
     const entry = await Password.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
-      { $set: updates },
+      // A newly encrypted name also removes any old plain one.
+      {
+        $set: updates,
+        ...(updates.websiteCiphertext ? { $unset: { website: 1 } } : {}),
+      },
       { returnDocument: "after", runValidators: true }
     ).lean();
 

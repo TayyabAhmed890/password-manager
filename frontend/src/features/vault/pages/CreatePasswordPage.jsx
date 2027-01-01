@@ -157,6 +157,7 @@ const CreatePasswordPage = () => {
         user.id,
         id,
         {
+          name: website.trim(),
           ...(isEmailEnabled && email.trim() ? { email: email.trim() } : {}),
           password,
         },
@@ -164,7 +165,6 @@ const CreatePasswordPage = () => {
       )
       await createVaultEntry({
         id,
-        website: website.trim(),
         ...encrypted,
       })
       navigate('/passwords', {
