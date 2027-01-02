@@ -9,7 +9,7 @@ import { useVaultToast } from '../components/useVaultToast'
 import { decryptVaultEmail, decryptVaultName, decryptVaultPassword } from '../crypto/vaultCrypto'
 import { createExpiringSecrets } from '../utils/expiringSecrets'
 import { filterVaultEntries } from '../utils/vaultEntryFilters'
-import { getPasswordStrength } from '../utils/passwordStrength'
+import { isWeakPassword } from '../utils/passwordStrength'
 import { useVault } from '../components/useVault'
 
 const MAX_VAULT_ENTRIES = 10
@@ -86,7 +86,7 @@ const PasswordPage = () => {
   const [revealingId, setRevealingId] = useState('')
   const [deletingId, setDeletingId] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState('')
-  const [mobileDeleteEntry, setMobileDeleteEntry] = useState(null)
+  const [narrowViewportDeleteEntry, setNarrowViewportDeleteEntry] = useState(null)
   const [editingEntry, setEditingEntry] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
   const visibleEntries = useMemo(
@@ -204,14 +204,14 @@ const PasswordPage = () => {
       setVaultCount((count) => count === null ? count : Math.max(0, count - 1))
       secrets.hide(id)
       setConfirmDeleteId('')
-      setMobileDeleteEntry(null)
+      setNarrowViewportDeleteEntry(null)
       showToast('Password removed from your vault.')
     } catch (error) {
       if (await handleExpiredSession(error)) return
       // Already deleted elsewhere: reload so the stale row disappears.
       if (error instanceof AuthApiError && error.status === 404) {
         setConfirmDeleteId('')
-        setMobileDeleteEntry(null)
+        setNarrowViewportDeleteEntry(null)
         setRefreshVersion((current) => current + 1)
       }
       const message = getAuthErrorMessage(
@@ -227,8 +227,8 @@ const PasswordPage = () => {
   }
 
   const requestDeleteConfirmation = (entry) => {
-    if (window.matchMedia('(max-width: 639px)').matches) {
-      setMobileDeleteEntry(entry)
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setNarrowViewportDeleteEntry(entry)
       return
     }
 
@@ -309,29 +309,31 @@ const PasswordPage = () => {
                 <RotatingLabel words={['passwords', 'secrets']} />
               </span>
             </h2>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {!isLoading && (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-neutral-100 px-2 py-1 text-[11px] font-bold text-neutral-600 font-jakarta sm:px-2.5 sm:text-xs">
+              <span className="shrink-0 whitespace-nowrap rounded-lg bg-neutral-100 px-2 py-1 text-[11px] font-bold text-neutral-600 font-jakarta sm:px-2.5 sm:text-xs">
                 {hasActiveFilters
                   ? `${visibleEntries.length} of ${vaultCount ?? entries.length} matches`
                   : `${vaultCount ?? entries.length}/${maxEntries} saved`}
               </span>
             )}
+            {vaultCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRefreshing(true)
+                  setRefreshVersion((version) => version + 1)
+                }}
+                aria-label={isRefreshing ? 'Refreshing saved passwords' : 'Refresh saved passwords'}
+                disabled={isRefreshing || isLoading}
+                className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 sm:px-3"
+              >
+                <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
+                <span className="hidden sm:inline">{isRefreshing ? 'Refreshing…' : 'Refresh list'}</span>
+              </button>
+            )}
           </div>
-          {vaultCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsRefreshing(true)
-                setRefreshVersion((version) => version + 1)
-              }}
-              aria-label={isRefreshing ? 'Refreshing saved passwords' : 'Refresh saved passwords'}
-              disabled={isRefreshing || isLoading}
-              className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 sm:px-3"
-            >
-              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
-              <span className="hidden sm:inline">{isRefreshing ? 'Refreshing…' : 'Refresh list'}</span>
-            </button>
-          )}
         </div>
 
         {errorMessage && (
@@ -492,7 +494,7 @@ const PasswordPage = () => {
                     >
                       {revealed[entry.id] ?? PASSWORD_MASK}
                     </p>
-                    {revealed[entry.id] !== undefined && getPasswordStrength(revealed[entry.id]) === 'weak' && (
+                    {revealed[entry.id] !== undefined && isWeakPassword(revealed[entry.id]) && (
                       <button
                         type="button"
                         aria-label={`Weak password guidance for ${entry.website}`}
@@ -518,12 +520,12 @@ const PasswordPage = () => {
                       </button>
                     )}
                   </div>
-                  <div className="col-span-2 row-start-3 grid min-h-10 w-full grid-cols-3 gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-2 sm:flex sm:w-auto sm:flex-nowrap sm:self-end">
+                  <div className="col-span-2 row-start-3 grid min-h-10 w-full grid-cols-3 gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-2 sm:flex sm:w-auto sm:flex-nowrap sm:gap-1 sm:self-end lg:gap-2">
                     <button
                       type="button"
                       onClick={() => openUpdateDialog(entry)}
                       aria-label={`Update password for ${entry.website}`}
-                      className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-950 bg-neutral-950 px-0 text-xs font-semibold text-white transition hover:bg-neutral-700 sm:min-h-10 sm:w-auto sm:border-neutral-200 sm:bg-transparent sm:px-3 sm:text-neutral-700 sm:hover:bg-neutral-50"
+                      className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-neutral-950 bg-neutral-950 px-0 text-xs font-semibold text-white transition hover:bg-neutral-700 sm:min-h-10 sm:w-auto sm:border-neutral-200 sm:bg-transparent sm:px-2 sm:text-neutral-700 sm:hover:bg-neutral-50 lg:px-3"
                     >
                       <Edit3 size={15} aria-hidden="true" />
                       <span className="hidden min-[420px]:inline sm:inline font-rope">Update</span>
@@ -539,7 +541,7 @@ const PasswordPage = () => {
                             ? `Hide password for ${entry.website}`
                             : `Reveal password for ${entry.website}`
                       }
-                      className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-950 bg-neutral-950 px-0 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-wait disabled:opacity-60 font-rope sm:min-h-10 sm:w-auto sm:border-neutral-200 sm:bg-transparent sm:px-3 sm:text-neutral-700 sm:hover:bg-neutral-50"
+                      className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-neutral-950 bg-neutral-950 px-0 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-wait disabled:opacity-60 font-rope sm:min-h-10 sm:w-auto sm:border-neutral-200 sm:bg-transparent sm:px-2 sm:text-neutral-700 sm:hover:bg-neutral-50 lg:px-3"
                     >
                       {revealingId === entry.id
                         ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
@@ -560,14 +562,14 @@ const PasswordPage = () => {
                           type="button"
                           onClick={() => handleDelete(entry.id)}
                           disabled={deletingId === entry.id}
-                          className="min-h-10 rounded-lg bg-red-700 px-3 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-60"
+                          className="min-h-10 shrink-0 whitespace-nowrap rounded-lg bg-red-700 px-2 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-60 sm:px-2 lg:px-3"
                         >
                           {deletingId === entry.id ? 'Removing…' : 'Confirm removal'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId('')}
-                          className="min-h-10 rounded-lg border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                          className="min-h-10 shrink-0 whitespace-nowrap rounded-lg border border-neutral-200 px-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 sm:px-2 lg:px-3"
                         >
                           Keep it
                         </button>
@@ -598,8 +600,8 @@ const PasswordPage = () => {
           onUpdated={handlePasswordUpdated}
         />
       )}
-      {mobileDeleteEntry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/50 p-4 sm:hidden font-rope font-bold">
+      {narrowViewportDeleteEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/50 p-4 lg:hidden font-rope font-bold">
           <section
             role="dialog"
             aria-modal="true"
@@ -611,25 +613,25 @@ const PasswordPage = () => {
             </h2>
             <p className="mt-2 text-sm leading-6 text-neutral-600 font-sans font-medium">
               This will permanently remove <span className="font-bold font-jakarta">
-                {mobileDeleteEntry.website}
+                {narrowViewportDeleteEntry.website}
               </span> from your vault.
             </p>
             <div className="mt-5 flex flex-col-reverse gap-3">
               <button
                 type="button"
-                onClick={() => setMobileDeleteEntry(null)}
-                disabled={deletingId === mobileDeleteEntry.id}
+                onClick={() => setNarrowViewportDeleteEntry(null)}
+                disabled={deletingId === narrowViewportDeleteEntry.id}
                 className="min-h-11 rounded-xl border border-neutral-300 px-4 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => handleDelete(mobileDeleteEntry.id)}
-                disabled={deletingId === mobileDeleteEntry.id}
+                onClick={() => handleDelete(narrowViewportDeleteEntry.id)}
+                disabled={deletingId === narrowViewportDeleteEntry.id}
                 className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
               >
-                {deletingId === mobileDeleteEntry.id ? 'Removing…' : 'Delete sign-in'}
+                {deletingId === narrowViewportDeleteEntry.id ? 'Removing…' : 'Delete sign-in'}
               </button>
             </div>
           </section>

@@ -6,7 +6,7 @@ import { AuthApiError, getAuthErrorMessage } from '../../auth/api/authApi'
 import { isValidEmail } from '../../auth/utils/authValidation'
 import { createVaultEntry, getVaultEntries } from '../api/vaultApi'
 import { createVaultEntryId, encryptVaultEntry } from '../crypto/vaultCrypto'
-import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
+import { isVaultPasswordTooLong, isWeakPassword } from '../utils/passwordStrength'
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter'
 import WeakPasswordConfirmationDialog from '../components/WeakPasswordConfirmationDialog'
 import { useAuth } from '../../../app/useAuth'
@@ -89,7 +89,7 @@ const CreatePasswordPage = () => {
   const [vaultCount, setVaultCount] = useState(null)
   const [maxEntries, setMaxEntries] = useState(10)
   const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
-  const passwordStrength = password ? getPasswordStrength(password) : null
+  const isWeak = password ? isWeakPassword(password) : false
 
   useEffect(() => {
     let active = true
@@ -144,7 +144,7 @@ const CreatePasswordPage = () => {
       return
     }
 
-    if (passwordStrength === 'weak' && !allowWeakPassword) {
+    if (isWeak && !allowWeakPassword) {
       setShowWeakPasswordWarning(true)
       return
     }
@@ -390,7 +390,7 @@ const CreatePasswordPage = () => {
         </div>
         {isSubmitting && <p className="sr-only" role="status">Saving this password</p>}
       </form>
-      {showWeakPasswordWarning && passwordStrength === 'weak' && (
+      {showWeakPasswordWarning && isWeak && (
         <WeakPasswordConfirmationDialog
           onCancel={() => setShowWeakPasswordWarning(false)}
           onConfirm={handleSaveWeakPassword}

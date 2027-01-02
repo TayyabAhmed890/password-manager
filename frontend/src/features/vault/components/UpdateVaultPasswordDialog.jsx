@@ -8,7 +8,7 @@ import PasswordField from '../../auth/components/PasswordField'
 import { updateVaultEntry } from '../api/vaultApi'
 import PasswordStrengthMeter from './PasswordStrengthMeter'
 import WeakPasswordConfirmationDialog from './WeakPasswordConfirmationDialog'
-import { getPasswordStrength, isVaultPasswordTooLong } from '../utils/passwordStrength'
+import { isVaultPasswordTooLong, isWeakPassword } from '../utils/passwordStrength'
 import { useVaultToast } from './useVaultToast'
 import {
   ENTRY_VERSION,
@@ -30,7 +30,7 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
   const [errorMessage, setErrorMessage] = useState('')
   const [showWeakPasswordWarning, setShowWeakPasswordWarning] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const passwordStrength = password ? getPasswordStrength(password) : null
+  const isWeak = password ? isWeakPassword(password) : false
 
   const saveChanges = async (allowWeakPassword = false) => {
     if (isSubmitting) return
@@ -53,7 +53,7 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
       return
     }
 
-    if (passwordStrength === 'weak' && !allowWeakPassword) {
+    if (isWeak && !allowWeakPassword) {
       setShowWeakPasswordWarning(true)
       return
     }
@@ -229,7 +229,7 @@ const UpdateVaultPasswordDialog = ({ entry, onClose, onUpdated }) => {
             </button>
           </div>
         </form>
-        {showWeakPasswordWarning && passwordStrength === 'weak' && (
+        {showWeakPasswordWarning && isWeak && (
           <WeakPasswordConfirmationDialog
             onCancel={() => setShowWeakPasswordWarning(false)}
             onConfirm={handleSaveWeakPassword}

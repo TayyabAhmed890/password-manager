@@ -25,6 +25,9 @@ export const getPasswordStrengthLevel = (password) => {
   return metCount >= 2 ? 'medium' : 'weak'
 }
 
+export const isWeakPassword = (password) =>
+  Array.from(password).length < 8 || getPasswordStrengthLevel(password) === 'weak'
+
 export const getPasswordStrengthRequirements = (password) => [
   { label: '8+ characters', met: Array.from(password).length >= 8 },
   { label: 'Uppercase letter', met: UPPERCASE_PATTERN.test(password) },

@@ -2,6 +2,7 @@ import { Check, Circle } from 'lucide-react'
 import {
   getPasswordStrengthLevel,
   getPasswordStrengthRequirements,
+  isWeakPassword,
 } from '../utils/passwordStrength'
 
 const PasswordStrengthMeter = ({ password }) => {
@@ -10,7 +11,7 @@ const PasswordStrengthMeter = ({ password }) => {
   const requirements = getPasswordStrengthRequirements(password)
   const metCount = requirements.filter((requirement) => requirement.met).length
   const strengthLevel = getPasswordStrengthLevel(password)
-  const isUnderMinimumLength = Array.from(password).length < 8
+  const isWeak = isWeakPassword(password)
   const strengthLabelColor = strengthLevel === 'strong'
     ? 'text-green-700'
     : 'text-amber-700'
@@ -22,7 +23,7 @@ const PasswordStrengthMeter = ({ password }) => {
         <span className={`text-xs font-semibold ${strengthLabelColor}`}>
           {strengthLevel === 'strong'
             ? 'Strong'
-            : `${isUnderMinimumLength || strengthLevel === 'weak' ? 'Weak' : 'Medium'} · ${metCount}/4`}
+            : `${isWeak ? 'Weak' : 'Medium'} · ${metCount}/4`}
         </span>
       </div>
       <div
@@ -32,7 +33,7 @@ const PasswordStrengthMeter = ({ password }) => {
         aria-valuemax={requirements.length}
         aria-valuenow={metCount}
         aria-valuetext={`${metCount} of ${requirements.length} requirements met; ${
-          isUnderMinimumLength ? 'weak' : strengthLevel
+          isWeak ? 'weak' : strengthLevel
         }`}
         className="mt-2 flex gap-1"
       >
